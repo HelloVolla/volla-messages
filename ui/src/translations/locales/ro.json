@@ -23,6 +23,8 @@
   "create_group": "Crearea grupului",
   "create_new_contact": "Crearea unui nou contact",
   "created": "Creat: {{date:date;}}",
+  "deleted_a_message": "a șters un mesaj",
+  "deleted_message_by": "a șters un mesaj de la",
   "edit_contact": "Editare contact",
   "enter_contact_code": "Introduceți un cod de contact",
   "enter_first_name": "Introduceți prenumele",

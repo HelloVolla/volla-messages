@@ -36,6 +36,9 @@
   {:else if verifiedKind === "moderator_revoked" && targetAgentPubKeyB64}
     <span>{$t("common.revoked_moderator_from")}</span>
     <AgentNickname {cellIdB64} agentPubKeyB64={targetAgentPubKeyB64} />
+  {:else if verifiedKind === "message_deleted" && targetAgentPubKeyB64}
+    <span>{$t("common.deleted_message_by")}</span>
+    <AgentNickname {cellIdB64} agentPubKeyB64={targetAgentPubKeyB64} />
   {:else if verifiedKind === "member_removed" && targetAgentPubKeyB64}
     <span>{$t("common.removed")}</span>
     <AgentNickname {cellIdB64} agentPubKeyB64={targetAgentPubKeyB64} />

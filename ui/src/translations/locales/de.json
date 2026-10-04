@@ -42,6 +42,8 @@
   "delete_message_error":"Nachricht löschen geschlagen",
   "delete_message_success":"Nachricht erfolgreich gelöscht",
   "delete_message_dialog_message": "Sind Sie sicher, dass Sie diese Nachricht löschen wollen? Peers könnten eine Kopie dieser Nachricht haben.",
+  "deleted_a_message": "löschte eine Nachricht",
+  "deleted_message_by": "löschte eine Nachricht von",
   "download": "Herunterladen",
   "download_file_error": "Datei herunterladen fehlgeschlagen",
   "download_file_success": "Datei erfolgreich heruntergeladen",

@@ -43,6 +43,8 @@
       <span>{$t("common.granted_moderator")}</span>
     {:else if verifiedNoticeKind === "moderator_revoked"}
       <span>{$t("common.revoked_moderator")}</span>
+    {:else if verifiedNoticeKind === "message_deleted"}
+      <span>{$t("common.deleted_a_message")}</span>
     {:else if verifiedNoticeKind === "member_removed"}
       <span>{$t("common.removed_a_member")}</span>
     {:else}
