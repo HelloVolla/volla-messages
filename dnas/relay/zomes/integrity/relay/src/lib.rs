@@ -6,6 +6,8 @@ pub mod config;
 pub use config::*;
 pub mod migration_info;
 pub use migration_info::*;
+pub mod role;
+pub use role::*;
 use hdi::prelude::*;
 
 pub const MESSAGES_PATH_PREFIX: &str = "msg";
@@ -25,6 +27,7 @@ pub enum EntryTypes {
     #[entry_type(visibility = "private")]
     MigrationInfoPrivate(MigrationInfo),
     MigrationInfoPublic(MigrationInfo),
+    RoleGrant(RoleGrant),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -37,6 +40,7 @@ pub enum LinkTypes {
     ContactUpdates,
     AllContacts,
     AgentToMigrationInfo,
+    AllRoleGrants,
 }
 
 #[derive(Serialize, Deserialize, Debug, SerializedBytes, Clone)]
@@ -148,6 +152,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::MigrationInfoPrivate(info) | EntryTypes::MigrationInfoPublic(info) => {
                         validate_create_migration_info(action, info)
                     }
+                    EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
                 }
             }
             OpEntry::UpdateEntry { app_entry, action } => {
@@ -162,6 +167,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::MigrationInfoPrivate(_) | EntryTypes::MigrationInfoPublic(_) => {
                         validate_update_migration_info()
                     }
+                    EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
                 }
             }
             _ => Ok(ValidateCallbackResult::Valid),
@@ -203,6 +209,23 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::Config(config) => validate_update_config(action, config),
                     EntryTypes::MigrationInfoPrivate(_) | EntryTypes::MigrationInfoPublic(_) => {
                         validate_update_migration_info()
+                    }
+                    EntryTypes::RoleGrant(role_grant) => {
+                        let original_app_entry = must_get_valid_record(original_action_hash)?;
+                        let original_role_grant = match RoleGrant::try_from(original_app_entry) {
+                            Ok(entry) => entry,
+                            Err(e) => {
+                                return Ok(ValidateCallbackResult::Invalid(format!(
+                                    "Expected to get RoleGrant from Record: {e:?}"
+                                )));
+                            }
+                        };
+                        validate_update_role_grant(
+                            action,
+                            role_grant,
+                            original_create_action,
+                            original_role_grant,
+                        )
                     }
                 }
             }
@@ -266,6 +289,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                 EntryTypes::MigrationInfoPrivate(_) | EntryTypes::MigrationInfoPublic(_) => {
                     validate_delete_migration_info(action, original_action)
                 }
+                EntryTypes::RoleGrant(original_role_grant) => {
+                    validate_delete_role_grant(action, original_action, original_role_grant)
+                }
             }
         }
         FlatOp::Link(OpLink::CreateLink { link_type, action }) => {
@@ -299,6 +325,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     base_address,
                     target_address,
                 ),
+                LinkTypes::AllRoleGrants => {
+                    validate_create_link_all_role_grants(action, base_address, target_address, tag)
+                }
             }
         }
         FlatOp::Link(OpLink::DeleteLink {
@@ -355,6 +384,13 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                 LinkTypes::AgentToMigrationInfo => {
                     validate_delete_link_agent_to_migration_info(action, original_action)
                 }
+                LinkTypes::AllRoleGrants => validate_delete_link_all_role_grants(
+                    action,
+                    original_action,
+                    base_address,
+                    target_address,
+                    tag,
+                ),
             }
         }
         FlatOp::CreateRecord(store_record) => match store_record {
@@ -370,6 +406,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::MigrationInfoPrivate(info) | EntryTypes::MigrationInfoPublic(info) => {
                         validate_create_migration_info(action, info)
                     }
+                    EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
                 }
             }
             OpRecord::UpdateEntry { app_entry, action } => {
@@ -462,6 +499,32 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::MigrationInfoPrivate(_) | EntryTypes::MigrationInfoPublic(_) => {
                         validate_update_migration_info()
                     }
+                    EntryTypes::RoleGrant(role_grant) => {
+                        let result = validate_create_role_grant(create_action, role_grant.clone())?;
+                        if let ValidateCallbackResult::Valid = result {
+                            let original_role_grant: Option<RoleGrant> = original_record
+                                .entry()
+                                .to_app_option()
+                                .map_err(|e| wasm_error!(e))?;
+                            let original_role_grant = match original_role_grant {
+                                Some(role_grant) => role_grant,
+                                None => {
+                                    return Ok(ValidateCallbackResult::Invalid(
+                                        "The updated entry type must be the same as the original entry type"
+                                            .to_string(),
+                                    ));
+                                }
+                            };
+                            validate_update_role_grant(
+                                action,
+                                role_grant,
+                                original_action,
+                                original_role_grant,
+                            )
+                        } else {
+                            Ok(result)
+                        }
+                    }
                 }
             }
             OpRecord::DeleteEntry { action } => {
@@ -526,6 +589,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::MigrationInfoPrivate(_) | EntryTypes::MigrationInfoPublic(_) => {
                         validate_delete_migration_info(action, original_action)
                     }
+                    EntryTypes::RoleGrant(original_role_grant) => {
+                        validate_delete_role_grant(action, original_action, original_role_grant)
+                    }
                 }
             }
             OpRecord::CreateLink { link_type, action } => {
@@ -567,6 +633,12 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         action,
                         base_address,
                         target_address,
+                    ),
+                    LinkTypes::AllRoleGrants => validate_create_link_all_role_grants(
+                        action,
+                        base_address,
+                        target_address,
+                        tag,
                     ),
                 }
             }
@@ -641,6 +713,13 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     LinkTypes::AgentToMigrationInfo => {
                         validate_delete_link_agent_to_migration_info(action, create_link)
                     }
+                    LinkTypes::AllRoleGrants => validate_delete_link_all_role_grants(
+                        action,
+                        create_link,
+                        base_address,
+                        target_address,
+                        tag,
+                    ),
                 }
             }
             OpRecord::CreatePrivateEntry { .. } => Ok(ValidateCallbackResult::Valid),
