@@ -188,6 +188,11 @@ pub fn validate_create_ban(
             "Cannot ban yourself".to_string(),
         ));
     }
+    if is_owner(&ban.for_agent)? {
+        return Ok(ValidateCallbackResult::Invalid(
+            "The conversation owner cannot be banned".to_string(),
+        ));
+    }
     require_owner_or_moderator(action.author(), ban.role_evidence)
 }
 

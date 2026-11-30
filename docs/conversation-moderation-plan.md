@@ -119,11 +119,22 @@ a message to before their removal. Holochain requires timestamps to
 increase along a chain, so a message can only be backdated to after the
 agent's last action, and it then appears before the removal in the history.
 
-## #218 Ban and rejoin (partial enforcement)
+## Bans
 
-Ban creates a Ban entry, removes the agent's membership and role grants, and the coordinator refuses to issue a membrane proof for a banned agent or to let them self-join.
+Banning removes the member (Membership and role grants) and records a
+`Ban`. The owner cannot be banned. Only the owner can lift a ban, and
+lifting it adds the agent back as a member.
 
-Limits, which are enforced cooperatively and not by validation:
-- A banned agent who already holds a valid membrane proof for a private conversation can still pass genesis. Genesis is only checked against the proof, and a proof can't be revoked deterministically.
-- Public conversations have no membrane proof. Anyone can self-join by calling the membership coordinator function directly from a hand-built client, and validation can't reject it.
-- Only the coordinator enforces the ban on honest clients. A modified client can bypass it.
+What holds, and where:
+
+- **Same key, any conversation: enforced by validation.** A banned agent was
+  removed, and an agent can admit themselves only once, so they cannot post
+  again with the same key. Forking their own chain to hide the earlier
+  Membership is detected by Holochain.
+- **Private conversations: enforced by the owner.** A new key needs a
+  membrane proof signed by the owner, and the coordinator refuses to issue
+  one to a banned agent. A proof the agent already holds still passes
+  genesis, but only for the banned key.
+- **Public conversations: not enforceable.** Anyone can join without a
+  proof, so a banned person can return with a new key. The ban dialog says
+  so.

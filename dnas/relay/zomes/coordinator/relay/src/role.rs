@@ -240,6 +240,11 @@ pub fn add_member(agent: AgentPubKey) -> ExternResult<()> {
     if find_membership(&agent)?.is_some() {
         return Ok(());
     }
+    if find_ban(&agent)?.is_some() {
+        return Err(wasm_error!(WasmErrorInner::Guest(
+            "This agent is banned from the conversation".to_string()
+        )));
+    }
     let me = agent_info()?.agent_initial_pubkey;
     create_membership_for(agent, find_role_grant(&me, GrantedRole::Moderator)?)?;
     Ok(())
@@ -367,10 +372,27 @@ pub fn ban_member(agent: AgentPubKey) -> ExternResult<()> {
 
 #[hdk_extern]
 pub fn unban_member(agent: AgentPubKey) -> ExternResult<()> {
+    let me = agent_info()?.agent_initial_pubkey;
+    if progenitor()?.is_some_and(|owner| owner != me) {
+        return Err(wasm_error!(WasmErrorInner::Guest(
+            "Only the conversation owner can lift a ban".to_string()
+        )));
+    }
     for ban_hash in bans_for(&agent)? {
         delete_entry(ban_hash)?;
     }
-    Ok(())
+    add_member(agent)
+}
+
+#[hdk_extern]
+pub fn get_banned(_: ()) -> ExternResult<Vec<AgentPubKey>> {
+    let mut banned = Vec::new();
+    for (_, ban) in live_bans()? {
+        if !banned.contains(&ban.for_agent) {
+            banned.push(ban.for_agent);
+        }
+    }
+    Ok(banned)
 }
 
 pub fn delete_as_authority(target: ActionHash) -> ExternResult<ActionHash> {
