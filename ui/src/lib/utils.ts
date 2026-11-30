@@ -162,6 +162,39 @@ export function isWithinFiveMinutes(d1: Date, d2?: Date): boolean {
   return Math.abs(d1.getTime() - d2.getTime()) <= 5 * 60 * 1000;
 }
 
+export type ModerationNoticeKind = "moderator_granted" | "moderator_revoked" | "member_removed";
+
+export function verifyModerationNotice(
+  kind: string,
+  target: AgentPubKeyB64 | undefined,
+  authorAgentPubKeyB64: AgentPubKeyB64,
+  conversation: Pick<ConversationExtended, "dnaProperties" | "moderators" | "removedMembers">,
+): ModerationNoticeKind | undefined {
+  if (!target) return undefined;
+
+  const authorIsOwner = authorAgentPubKeyB64 === conversation.dnaProperties.progenitor;
+  const authorIsModerator = conversation.moderators.includes(authorAgentPubKeyB64);
+
+  if (kind === "moderator_granted" && authorIsOwner && conversation.moderators.includes(target)) {
+    return kind;
+  }
+  if (
+    kind === "moderator_revoked" &&
+    authorIsOwner &&
+    !conversation.moderators.includes(target)
+  ) {
+    return kind;
+  }
+  if (
+    kind === "member_removed" &&
+    (authorIsOwner || authorIsModerator) &&
+    target in conversation.removedMembers
+  ) {
+    return kind;
+  }
+  return undefined;
+}
+
 export function computeDeliveryStatus(
   message: MessageExtended,
   recipients: AgentPubKeyB64[],

@@ -158,3 +158,24 @@ DNA starts open. 1.x has no Closed marker, so this cannot happen in the 2.0
 migration; a later migration should carry the marker over in the export and
 have the owner re-create it, and until then keep the rebuilt conversation
 read-only in the UI.
+
+## System notices
+
+A moderation notice is a `System` message whose content is
+`"<kind>:<targetAgentPubKeyB64>"`. Any member can post one, so the UI renders
+the privileged text only when `verifyModerationNotice` (`ui/src/lib/utils.ts`)
+finds it consistent with the conversation's validated state:
+
+- `moderator_granted` / `moderator_revoked`: the author is the owner, and the
+  target currently is / is not a Moderator.
+- `member_removed`: the author is the owner or a Moderator, and the target is
+  currently removed.
+
+Anything else renders as a generic notice.
+
+## Typed decoding
+
+Every validator that reads a cited record decodes it by the entry def the
+action declares (`typed_entry`), never by trying to deserialize raw bytes as
+the expected struct. Entries are serialized by field name, so two entry
+types with matching field names would otherwise decode as each other.
