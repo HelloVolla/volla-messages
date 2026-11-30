@@ -42,11 +42,18 @@ export interface PeerPongSignal {
   from_agent: AgentPubKey;
 }
 
+export interface CallPresenceSignal {
+  type: "CallPresenceQuery" | "CallPresenceReply";
+  room_id: string;
+  from_agent: AgentPubKey;
+}
+
 export type RelaySignal =
   | MessageSignal
   | MessageDeleted
   | PeerPingSignal
   | PeerPongSignal
+  | CallPresenceSignal
   | {
       type: "EntryCreated";
       action: SignedActionHashed;

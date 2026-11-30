@@ -76,6 +76,7 @@ export const PONG_STALE_MS = 6000;
 export const MEDIA_WAIT_MS = 20000;
 export const MAX_CONFERENCE_PARTICIPANTS = 6;
 export const INVITATION_TIMEOUT_MS = 60000;
+export const PRESENCE_TIMEOUT_MS = 5000;
 export const PING_ATTEMPTS = 5;
 export const PING_RETRY_DELAY_MS = 3000;
 export const MEDIA_STATE_DEBOUNCE_MS = 200;

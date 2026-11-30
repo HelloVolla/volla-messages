@@ -641,6 +641,37 @@ export class RelayClient {
     return (result as string | null) ?? null;
   }
 
+  public async queryCallPresence(
+    room_id: string,
+    agents: AgentPubKey[],
+    cellId: CellId,
+  ): Promise<void> {
+    await this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "query_call_presence",
+      payload: { room_id, agents },
+    });
+  }
+
+  public async replyCallPresence(room_id: string, to: AgentPubKey, cellId: CellId): Promise<void> {
+    await this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "reply_call_presence",
+      payload: { room_id, to },
+    });
+  }
+
+  public async endAbandonedConference(room_id: string, cellId: CellId): Promise<boolean> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "end_abandoned_conference",
+      payload: room_id,
+    });
+  }
+
   public async transferHost(room_id: string, new_host: AgentPubKey, cellId: CellId): Promise<void> {
     console.log("[RelayClient] transferHost() - Transferring host role");
     const input: TransferHostInput = { room_id, new_host };

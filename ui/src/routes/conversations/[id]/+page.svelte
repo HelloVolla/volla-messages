@@ -5,7 +5,13 @@
   import { goto } from "$app/navigation";
   import Header from "$lib/Header.svelte";
   import { t } from "$translations";
-  import { CallTransport, Privacy, type LocalFile, type MessageExtended } from "$lib/types";
+  import {
+    CallTransport,
+    Privacy,
+    parseConferenceLog,
+    type LocalFile,
+    type MessageExtended,
+  } from "$lib/types";
   import ConversationMessageInput from "./ConversationMessageInput.svelte";
   import ConversationEmpty from "./ConversationEmpty.svelte";
   import ConversationMessages from "./ConversationMessages.svelte";
@@ -408,12 +414,54 @@
           c.invitationStatus === "left",
       ));
 
+  let unattended = { roomId: null as string | null, checks: 0 };
+
+  function logAbandonedCallEnded(cellIdB64: string, roomId: string) {
+    const started = $messages.list
+      .map(([, m]) => parseConferenceLog(m.message.content))
+      .find((log) => log?.event === "started" && log.conference_id === roomId);
+    if (!started) return;
+    sendConferenceEndedLog(
+      conversationMessageStore,
+      cellIdB64,
+      roomId,
+      started.initiator,
+      started.participants,
+      0,
+    );
+  }
+
   async function refreshActiveCall() {
     if (amInCall) {
       dhtActiveRoomId = null;
       return;
     }
-    dhtActiveRoomId = await conferenceStore.getActiveConferenceRoom($page.params.id);
+    const cellIdB64 = $page.params.id;
+    let roomId = await conferenceStore.getActiveConferenceRoom(cellIdB64);
+
+    if (roomId) {
+      const attended = await conferenceStore.isCallAttended(roomId, cellIdB64).catch(() => true);
+      const checks = attended ? 0 : unattended.roomId === roomId ? unattended.checks + 1 : 1;
+      unattended = { roomId, checks };
+      if (checks > 0) console.log(`[Conference] ${roomId} unattended (check ${checks})`);
+      if (checks >= 2) {
+        const abandonedRoomId = roomId;
+        await relayClient
+          .endAbandonedConference(abandonedRoomId, relayClient.decodeCellId(cellIdB64))
+          .then((ended) => {
+            roomId = null;
+            if (!ended) return;
+            console.log(`[Conference] ended abandoned call ${abandonedRoomId}`);
+            logAbandonedCallEnded(cellIdB64, abandonedRoomId);
+          })
+          .catch((e) => console.warn("[Conference] ending abandoned call failed:", e));
+      }
+    }
+
+    for (const [id, c] of myCellCalls) {
+      if (c.invitationStatus === "missed" && id !== roomId) conferenceStore.removeConference(id);
+    }
+    dhtActiveRoomId = roomId;
   }
 
   function handleCallButton() {
@@ -508,7 +556,11 @@
   </div>
 </Header>
 
-<InlineConferenceInvite onAccept={handleAcceptCall} onReject={handleRejectCall} />
+<InlineConferenceInvite
+  activeRoomId={dhtActiveRoomId}
+  onAccept={handleAcceptCall}
+  onReject={handleRejectCall}
+/>
 
 {#if import.meta.env.DEV && showConversationNetworkPanel}
   <NetworkStatusPanel

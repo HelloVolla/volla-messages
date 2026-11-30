@@ -56,6 +56,20 @@ export function createSignalHandler(
       return;
     }
 
+    if (payload.type === "CallPresenceQuery") {
+      if (conferenceStore.isInCall(payload.room_id)) {
+        client
+          .replyCallPresence(payload.room_id, payload.from_agent, signal.value.cell_id)
+          .catch((e) => console.warn("[CallPresence] reply failed:", e));
+      }
+      return;
+    }
+
+    if (payload.type === "CallPresenceReply") {
+      conferenceStore.notePresenceReply(payload.room_id);
+      return;
+    }
+
     if (payload.type === "Message") {
       await conversationMessageStore.handleMessageSignalReceived(
         cellIdB64,
@@ -134,9 +148,13 @@ export function createSignalHandler(
               currentConference.invitationTimestamp === invitationTimestamp
             ) {
               console.log(
-                `[SignalHandler] Invitation timeout for room ${roomId.slice(0, 20)}, dismissing locally`,
+                `[SignalHandler] Invitation timeout for room ${roomId.slice(0, 20)}, marking as missed`,
               );
-              conferenceStore.removeConference(roomId);
+              conferenceStore.updateConference(roomId, (conf) => ({
+                ...conf,
+                invitationStatus: "missed" as const,
+                invitationTimeoutHandle: undefined,
+              }));
             }
           } catch {
             console.log(
@@ -229,8 +247,8 @@ export function createSignalHandler(
           return;
         }
 
-        if (conference.invitationStatus === "pending") {
-          console.log("[SignalHandler] Skipping WebRTC - invitation still pending");
+        if (conference.invitationStatus === "pending" || conference.invitationStatus === "missed") {
+          console.log("[SignalHandler] Skipping WebRTC - not in this call");
           return;
         }
 
