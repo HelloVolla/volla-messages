@@ -138,3 +138,17 @@ What holds, and where:
 - **Public conversations: not enforceable.** Anyone can join without a
   proof, so a banned person can return with a new key. The ban dialog says
   so.
+
+## #219 Delete a group: Close (partial enforcement)
+
+Close creates a permanent Closed marker, Owner-only. The coordinator refuses
+create_message and create_membership once it sees one locally.
+
+Same limitation as #218: this is enforced in the coordinator zome function,
+not in validate_create_message/validate_create_membership. A deterministic
+validator check would need to prove a Closed marker exists without get_links,
+which has no sound answer here (same reasoning as membership and ban). A
+network-isolated malicious author's own node could still create and gossip
+a message or membership after close; honest validators would propagate it
+since they can't reject it deterministically. History stays visible to
+current members either way, since Close only gates new writes.

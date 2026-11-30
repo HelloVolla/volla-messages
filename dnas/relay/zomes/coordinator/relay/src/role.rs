@@ -206,6 +206,11 @@ fn join_as_member() -> ExternResult<ActionHash> {
     if let Some(membership_hash) = find_membership(&me)? {
         return Ok(membership_hash);
     }
+    if is_closed(())? {
+        return Err(wasm_error!(WasmErrorInner::Guest(
+            "This conversation is closed".to_string()
+        )));
+    }
     if find_ban(&me)?.is_some() {
         return Err(wasm_error!(WasmErrorInner::Guest(
             "You have been banned from this conversation".to_string()
@@ -393,6 +398,24 @@ pub fn get_banned(_: ()) -> ExternResult<Vec<AgentPubKey>> {
         }
     }
     Ok(banned)
+}
+
+#[hdk_extern]
+pub fn is_closed(_: ()) -> ExternResult<bool> {
+    Ok(!live_anchored_entries(CLOSED_ANCHOR, LinkTypes::AllClosed)?.is_empty())
+}
+
+#[hdk_extern]
+pub fn close_conversation(_: ()) -> ExternResult<()> {
+    let me = agent_info()?.agent_initial_pubkey;
+    let closed_hash = create_entry(&EntryTypes::Closed(Closed { closed_by: me }))?;
+    create_link(
+        Path::from(CLOSED_ANCHOR).path_entry_hash()?,
+        closed_hash,
+        LinkTypes::AllClosed,
+        (),
+    )?;
+    Ok(())
 }
 
 pub fn delete_as_authority(target: ActionHash) -> ExternResult<ActionHash> {

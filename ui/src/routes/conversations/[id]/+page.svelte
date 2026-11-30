@@ -333,7 +333,9 @@ async function loadMoreMessages() {
   </div>
 </div>
 
-{#if canPost}
+{#if $conversation.closed}
+  <p class="text-secondary-400 py-2 text-center text-xs">{$t("common.conversation_closed")}</p>
+{:else if canPost}
   <ConversationMessageInput
     bind:ref={conversationMessageInputRef}
     disabled={sending}

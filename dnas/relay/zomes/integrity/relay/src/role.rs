@@ -5,6 +5,7 @@ use crate::{conversation_properties, EntryTypes, UnitEntryTypes};
 pub const ROLES_ANCHOR: &str = "roles";
 pub const MEMBERS_ANCHOR: &str = "members";
 pub const BANS_ANCHOR: &str = "bans";
+pub const CLOSED_ANCHOR: &str = "closed";
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum ConversationRole {
@@ -224,6 +225,52 @@ pub fn validate_delete_link_all_bans(
 ) -> ExternResult<ValidateCallbackResult> {
     Ok(ValidateCallbackResult::Invalid(
         "AllBans links cannot be deleted".to_string(),
+    ))
+}
+
+#[derive(Clone, PartialEq)]
+#[hdk_entry_helper]
+pub struct Closed {
+    pub closed_by: AgentPubKey,
+}
+
+pub fn validate_create_closed(
+    action: TypedAction<EntryCreationData>,
+    _closed: Closed,
+) -> ExternResult<ValidateCallbackResult> {
+    require_owner(action.author())
+}
+
+pub fn validate_delete_closed(
+    _action: TypedAction<DeleteData>,
+    _original_action: TypedAction<EntryCreationData>,
+    _original_closed: Closed,
+) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(
+        "Closed entries cannot be deleted".to_string(),
+    ))
+}
+
+pub fn validate_create_link_all_closed(
+    action: TypedAction<CreateLinkData>,
+    base_address: AnyLinkableHash,
+    target_address: AnyLinkableHash,
+    _tag: LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    validate_create_anchor_link(&action, CLOSED_ANCHOR, base_address, target_address, |entry| {
+        matches!(entry, EntryTypes::Closed(_))
+    })
+}
+
+pub fn validate_delete_link_all_closed(
+    _action: TypedAction<DeleteLinkData>,
+    _original_action: TypedAction<CreateLinkData>,
+    _base: AnyLinkableHash,
+    _target: AnyLinkableHash,
+    _tag: LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(
+        "AllClosed links cannot be deleted".to_string(),
     ))
 }
 

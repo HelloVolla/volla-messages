@@ -41,6 +41,7 @@ export interface ConversationStore extends GenericKeyValueStore<ConversationExte
   removeMember: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   banMember: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   unbanMember: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
+  closeConversation: (key: CellIdB64) => Promise<void>;
   enable: (key: CellIdB64) => Promise<void>;
   disable: (key: CellIdB64) => Promise<void>;
   updateUnread: (key: CellIdB64, val: boolean) => Promise<void>;
@@ -225,6 +226,17 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     await refreshMembership(key, cellId);
   }
 
+  async function closeConversation(key: CellIdB64): Promise<void> {
+    await client.closeConversation(decodeCellIdFromBase64(key));
+    conversations.update((c) => ({
+      ...c,
+      [key]: {
+        ...c[key],
+        closed: true,
+      },
+    }));
+  }
+
   async function refreshMembership(key: CellIdB64, cellId: CellId): Promise<void> {
     const [members, moderators, writers, removedMembers, banned] = await Promise.all([
       client.getMembers(cellId),
@@ -321,6 +333,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     const banned = cellInfo.enabled
       ? (await client.getBanned(cellInfo.cell_id)).map(encodeHashToBase64)
       : [];
+    const closed = cellInfo.enabled ? await client.isClosed(cellInfo.cell_id) : false;
 
     // Generate a public invite code
     // If the conversation is Private, this is undefined
@@ -347,6 +360,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
       members,
       removedMembers,
       banned,
+      closed,
 
       // persisted fields
       unread: get(unread)[key] || false,
@@ -369,6 +383,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     removeMember,
     banMember,
     unbanMember,
+    closeConversation,
     updateUnread,
     makePrivateInviteCode,
     getBucket,
@@ -387,6 +402,7 @@ export interface CellConversationStore extends GenericValueStore<ConversationExt
   removeMember: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   banMember: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   unbanMember: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
+  closeConversation: () => Promise<void>;
   updateUnread: (val: boolean) => Promise<void>;
   makePrivateInviteCode: (a: AgentPubKeyB64, title: string) => Promise<string>;
   getBucket: (timestamp: number) => number;
@@ -411,6 +427,7 @@ export function deriveCellConversationStore(
     banMember: (agentPubKeyB64: AgentPubKeyB64) => conversationStore.banMember(key, agentPubKeyB64),
     unbanMember: (agentPubKeyB64: AgentPubKeyB64) =>
       conversationStore.unbanMember(key, agentPubKeyB64),
+    closeConversation: () => conversationStore.closeConversation(key),
     revokeModerator: (agentPubKeyB64: AgentPubKeyB64) =>
       conversationStore.revokeModerator(key, agentPubKeyB64),
     grantWriter: (agentPubKeyB64: AgentPubKeyB64) => conversationStore.grantWriter(key, agentPubKeyB64),
