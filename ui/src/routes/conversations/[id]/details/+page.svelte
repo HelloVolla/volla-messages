@@ -10,6 +10,7 @@
   import toast from "svelte-french-toast";
   import ButtonsCopyShareInline from "$lib/ButtonsCopyShareInline.svelte";
   import TitleInput from "./TitleInput.svelte";
+  import DialogConfirm from "$lib/DialogConfirm.svelte";
   import ButtonIconBare from "$lib/ButtonIconBare.svelte";
   import InputImageAvatar from "$lib/InputImageAvatar.svelte";
   import { deriveCellConversationStore, type ConversationStore } from "$store/ConversationStore";
@@ -145,6 +146,32 @@
     } catch (e) {
       console.error("Failed to change writer role", e);
       toast.error($t("common.error_updating_writer"));
+    }
+  };
+
+  let banTarget: AgentPubKeyB64 | undefined;
+  let showBanDialog = false;
+  let banning = false;
+
+  const banMember = async () => {
+    if (!banTarget) return;
+    banning = true;
+    try {
+      await conversation.banMember(banTarget);
+    } catch (e) {
+      console.error("Failed to ban member", e);
+      toast.error($t("common.error_banning_member"));
+    }
+    banning = false;
+    showBanDialog = false;
+  };
+
+  const unbanMember = async (agentPubKeyB64: AgentPubKeyB64) => {
+    try {
+      await conversation.unbanMember(agentPubKeyB64);
+    } catch (e) {
+      console.error("Failed to lift ban", e);
+      toast.error($t("common.error_unbanning_member"));
     }
   };
 
@@ -286,7 +313,7 @@
         </h3>
       {/if}
 
-      {#each $joined.list.filter(([key]) => key === $conversation.dnaProperties.progenitor || $conversation.members.includes(key)) as [publicKeyB64] (publicKeyB64)}
+      {#each $joined.list.filter(([key]) => !(key in $conversation.removedMembers)) as [publicKeyB64] (publicKeyB64)}
         <MemberListItem cellIdB64={$page.params.id} agentPubKeyB64={publicKeyB64}>
           {#if iAmProgenitor && publicKeyB64 !== $conversation.dnaProperties.progenitor}
             <button
@@ -315,9 +342,44 @@
             >
               {$t("common.remove_member")}
             </button>
+            <button
+              class="text-secondary-300 ml-2 shrink-0 text-xs underline"
+              on:click={() => {
+                banTarget = publicKeyB64;
+                showBanDialog = true;
+              }}
+            >
+              {$t("common.ban_member")}
+            </button>
           {/if}
         </MemberListItem>
       {/each}
+
+      {#if iAmProgenitor && $conversation.banned.length > 0}
+        <h3 class="text-md mb-2 mt-4 font-light text-secondary-300">
+          {$t("common.banned_members")}
+        </h3>
+        {#each $conversation.banned as agentPubKeyB64 (agentPubKeyB64)}
+          <MemberListItem cellIdB64={$page.params.id} {agentPubKeyB64}>
+            <button
+              class="text-secondary-300 ml-2 shrink-0 text-xs underline"
+              on:click={() => unbanMember(agentPubKeyB64)}
+            >
+              {$t("common.unban_member")}
+            </button>
+          </MemberListItem>
+        {/each}
+      {/if}
     </ul>
   </div>
 </div>
+
+<DialogConfirm
+  bind:open={showBanDialog}
+  title={$t("common.ban_member")}
+  actionButtonLabel={$t("common.ban_member")}
+  loading={banning}
+  on:confirm={banMember}
+>
+  <p>{$t("common.ban_member_dialog_message")}</p>
+</DialogConfirm>

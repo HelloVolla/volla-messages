@@ -4,6 +4,7 @@ use crate::{conversation_properties, EntryTypes, UnitEntryTypes};
 
 pub const ROLES_ANCHOR: &str = "roles";
 pub const MEMBERS_ANCHOR: &str = "members";
+pub const BANS_ANCHOR: &str = "bans";
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum ConversationRole {
@@ -168,6 +169,61 @@ pub fn validate_delete_link_all_memberships(
 ) -> ExternResult<ValidateCallbackResult> {
     Ok(ValidateCallbackResult::Invalid(
         "AllMemberships links cannot be deleted".to_string(),
+    ))
+}
+
+#[derive(Clone, PartialEq)]
+#[hdk_entry_helper]
+pub struct Ban {
+    pub for_agent: AgentPubKey,
+    pub role_evidence: Option<ActionHash>,
+}
+
+pub fn validate_create_ban(
+    action: TypedAction<EntryCreationData>,
+    ban: Ban,
+) -> ExternResult<ValidateCallbackResult> {
+    if action.author() == &ban.for_agent {
+        return Ok(ValidateCallbackResult::Invalid(
+            "Cannot ban yourself".to_string(),
+        ));
+    }
+    if is_owner(&ban.for_agent)? {
+        return Ok(ValidateCallbackResult::Invalid(
+            "The conversation owner cannot be banned".to_string(),
+        ));
+    }
+    require_owner_or_moderator(action.author(), ban.role_evidence)
+}
+
+pub fn validate_delete_ban(
+    action: TypedAction<DeleteData>,
+    _original_action: TypedAction<EntryCreationData>,
+    _original_ban: Ban,
+) -> ExternResult<ValidateCallbackResult> {
+    require_owner(action.author())
+}
+
+pub fn validate_create_link_all_bans(
+    action: TypedAction<CreateLinkData>,
+    base_address: AnyLinkableHash,
+    target_address: AnyLinkableHash,
+    _tag: LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    validate_create_anchor_link(&action, BANS_ANCHOR, base_address, target_address, |entry| {
+        matches!(entry, EntryTypes::Ban(_))
+    })
+}
+
+pub fn validate_delete_link_all_bans(
+    _action: TypedAction<DeleteLinkData>,
+    _original_action: TypedAction<CreateLinkData>,
+    _base: AnyLinkableHash,
+    _target: AnyLinkableHash,
+    _tag: LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(
+        "AllBans links cannot be deleted".to_string(),
     ))
 }
 

@@ -554,4 +554,31 @@ export class RelayClient {
       payload: null,
     });
   }
+
+  public async getBanned(cellId: CellId): Promise<AgentPubKey[]> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "get_banned",
+      payload: null,
+    });
+  }
+
+  public async banMember(cellId: CellId, agent: AgentPubKey): Promise<void> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "ban_member",
+      payload: agent,
+    });
+  }
+
+  public async unbanMember(cellId: CellId, agent: AgentPubKey): Promise<void> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "unban_member",
+      payload: agent,
+    });
+  }
 }
