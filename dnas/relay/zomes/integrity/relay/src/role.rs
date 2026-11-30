@@ -11,17 +11,30 @@ pub enum ConversationRole {
     Member,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum GrantedRole {
+    Moderator,
+    Writer,
+}
+
 #[derive(Clone, PartialEq)]
 #[hdk_entry_helper]
 pub struct RoleGrant {
     pub for_agent: AgentPubKey,
+    pub role: GrantedRole,
+    pub granter_evidence: Option<ActionHash>,
 }
 
 pub fn validate_create_role_grant(
     action: TypedAction<EntryCreationData>,
-    _role_grant: RoleGrant,
+    role_grant: RoleGrant,
 ) -> ExternResult<ValidateCallbackResult> {
-    require_owner(action.author())
+    match role_grant.role {
+        GrantedRole::Moderator => require_owner(action.author()),
+        GrantedRole::Writer => {
+            require_owner_or_moderator(action.author(), role_grant.granter_evidence)
+        }
+    }
 }
 
 pub fn validate_update_role_grant(
@@ -38,9 +51,12 @@ pub fn validate_update_role_grant(
 pub fn validate_delete_role_grant(
     action: TypedAction<DeleteData>,
     _original_action: TypedAction<EntryCreationData>,
-    _original_role_grant: RoleGrant,
+    original_role_grant: RoleGrant,
 ) -> ExternResult<ValidateCallbackResult> {
-    require_owner(action.author())
+    match original_role_grant.role {
+        GrantedRole::Moderator => require_owner(action.author()),
+        GrantedRole::Writer => require_owner_or_moderator_for_delete(&action),
+    }
 }
 
 pub fn validate_create_link_all_role_grants(
@@ -121,6 +137,22 @@ fn require_owner(agent: &AgentPubKey) -> ExternResult<ValidateCallbackResult> {
     }
 }
 
+fn cited_role(
+    author: &AgentPubKey,
+    evidence: Option<ActionHash>,
+) -> ExternResult<Result<GrantedRole, String>> {
+    let Some(evidence_hash) = evidence else {
+        return Ok(Err(
+            "author is not the conversation owner and provided no role evidence".to_string(),
+        ));
+    };
+    Ok(match typed_entry(&must_get_valid_record(evidence_hash)?)? {
+        Some(EntryTypes::RoleGrant(grant)) if &grant.for_agent == author => Ok(grant.role),
+        Some(EntryTypes::RoleGrant(_)) => Err("role evidence is for a different agent".to_string()),
+        _ => Err("role evidence must reference a RoleGrant entry".to_string()),
+    })
+}
+
 pub fn require_owner_or_moderator(
     author: &AgentPubKey,
     evidence: Option<ActionHash>,
@@ -128,23 +160,26 @@ pub fn require_owner_or_moderator(
     if is_owner(author)? {
         return Ok(ValidateCallbackResult::Valid);
     }
-    let Some(evidence_hash) = evidence else {
-        return Ok(ValidateCallbackResult::Invalid(
-            "author is not the conversation owner and provided no Moderator role evidence"
-                .to_string(),
-        ));
-    };
-    let Some(EntryTypes::RoleGrant(role_grant)) = typed_entry(&must_get_valid_record(evidence_hash)?)? else {
-        return Ok(ValidateCallbackResult::Invalid(
-            "role evidence must reference a RoleGrant entry".to_string(),
-        ));
-    };
-    if &role_grant.for_agent != author {
-        return Ok(ValidateCallbackResult::Invalid(
-            "role evidence is for a different agent".to_string(),
-        ));
+    Ok(match cited_role(author, evidence)? {
+        Ok(GrantedRole::Moderator) => ValidateCallbackResult::Valid,
+        Ok(GrantedRole::Writer) => ValidateCallbackResult::Invalid(
+            "role evidence is for Writer, not Moderator".to_string(),
+        ),
+        Err(reason) => ValidateCallbackResult::Invalid(reason),
+    })
+}
+
+pub fn require_owner_moderator_or_writer(
+    author: &AgentPubKey,
+    evidence: Option<ActionHash>,
+) -> ExternResult<ValidateCallbackResult> {
+    if is_owner(author)? {
+        return Ok(ValidateCallbackResult::Valid);
     }
-    Ok(ValidateCallbackResult::Valid)
+    Ok(match cited_role(author, evidence)? {
+        Ok(_) => ValidateCallbackResult::Valid,
+        Err(reason) => ValidateCallbackResult::Invalid(reason),
+    })
 }
 
 #[derive(Clone, PartialEq)]

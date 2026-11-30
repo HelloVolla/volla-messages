@@ -5,7 +5,7 @@
   import Header from "$lib/Header.svelte";
   import { t } from "$translations";
   import { MIN_TITLE_LENGTH } from "$config";
-  import { Privacy } from "$lib/types";
+  import { ConversationMode, Privacy } from "$lib/types";
   import toast from "svelte-french-toast";
   import InputImageAvatar from "$lib/InputImageAvatar.svelte";
   import type { ConversationStore } from "$store/ConversationStore";
@@ -17,6 +17,7 @@
   let title = "";
   let imageUrl = "";
   let pendingCreate = false;
+  let readOnly = false;
 
   async function createConversation(privacy: Privacy) {
     pendingCreate = true;
@@ -27,6 +28,7 @@
           image: imageUrl,
         },
         privacy,
+        mode: readOnly ? ConversationMode.ModeratedReadOnly : ConversationMode.Unmoderated,
       });
       await goto(`/conversations/${cellIdB64}`);
     } catch (e) {
@@ -65,6 +67,11 @@
     minlength={MIN_TITLE_LENGTH}
   />
 </div>
+
+<label class="mt-6 flex min-w-[66%] items-center gap-2">
+  <input type="checkbox" class="checkbox" bind:checked={readOnly} />
+  <span>{$t("common.only_writers_can_post")}</span>
+</label>
 
 <div class="my-8">
   <Button

@@ -58,3 +58,28 @@ The relay role's provisioned cell is not a conversation and carries no
 properties. `conversation_properties()` returns `None` for it, and every
 agent counts as owner there. Conversation clone cells always carry
 properties, so the branch is never taken for a conversation.
+
+## Conversation mode
+
+`Properties.mode` is part of the DNA hash, so every member must encode it
+identically. The UI builds properties in one place
+(`relayDnaProperties` in `RelayClient.ts`) and includes `mode` only when it
+is not `Unmoderated`. Unmoderated conversations, old invite codes and
+conversations rebuilt by the 2.0 migration all encode as
+`{ created, privacy, progenitor }`, and the integrity zome reads a missing
+`mode` as `Unmoderated`.
+
+In `ModeratedReadOnly` conversations only the owner, Moderators and Writers
+can post or edit; the coordinator attaches the author's grant to every
+message create and update. Members who cannot post see a notice instead of
+the composer.
+
+### Known limit: roles do not survive a DNA migration
+
+Grants live in the conversation's DHT. When a breaking upgrade rebuilds the
+conversation on a new DNA, they are not carried over: Moderators and
+Writers become plain members until the owner grants them again, and in a
+read-only conversation they cannot post until then. Carrying them over
+would mean the owner re-issuing grants from a snapshot in the migration
+export; the generic `MigrationInfo` entry can carry that snapshot without
+another DNA change.

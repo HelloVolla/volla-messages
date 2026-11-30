@@ -15,6 +15,7 @@ import {
   type Link,
 } from "@holochain/client";
 import { EntryRecord } from "@holochain-open-dev/utils";
+import { ConversationMode, type Privacy, type RelayDnaProperties } from "$lib/types";
 import type {
   Config,
   Contact,
@@ -34,6 +35,23 @@ import type {
 import { ZOME_NAME, ROLE_NAME } from "$config";
 import { encodeCellIdToBase64 } from "$lib/utils";
 import { profileZomeInput } from "$lib/profileZomeInput";
+
+export function relayDnaProperties(
+  created: number,
+  privacy: Privacy,
+  progenitor: AgentPubKey,
+  mode?: ConversationMode | null,
+): RelayDnaProperties {
+  const properties: RelayDnaProperties = {
+    created,
+    privacy,
+    progenitor: encodeHashToBase64(progenitor),
+  };
+  if (mode !== undefined && mode !== null && mode !== ConversationMode.Unmoderated) {
+    properties.mode = mode;
+  }
+  return properties;
+}
 
 export class RelayClient {
   constructor(
@@ -136,11 +154,12 @@ export class RelayClient {
   async createConversation(input: CreateConversationInput): Promise<ClonedCell> {
     const modifiers = {
       network_seed: uuidv4(),
-      properties: {
-        created: new Date().getTime(),
-        privacy: input.privacy,
-        progenitor: encodeHashToBase64(this.client.myPubKey),
-      },
+      properties: relayDnaProperties(
+        new Date().getTime(),
+        input.privacy,
+        this.client.myPubKey,
+        input.mode,
+      ),
     };
     const cellInfo = await this.client.createCloneCell({
       role_name: ROLE_NAME,
@@ -154,11 +173,12 @@ export class RelayClient {
   async joinConversation(invitation: Invitation): Promise<ClonedCell> {
     const modifiers = {
       network_seed: invitation.networkSeed,
-      properties: {
-        created: invitation.created,
-        privacy: invitation.privacy,
-        progenitor: encodeHashToBase64(invitation.progenitor),
-      },
+      properties: relayDnaProperties(
+        invitation.created,
+        invitation.privacy,
+        invitation.progenitor,
+        invitation.mode,
+      ),
     };
     const cellInfo = await this.client.createCloneCell({
       role_name: ROLE_NAME,
@@ -466,6 +486,33 @@ export class RelayClient {
       cell_id: cellId,
       zome_name: ZOME_NAME,
       fn_name: "revoke_moderator_role",
+      payload: agent,
+    });
+  }
+
+  public async getWriters(cellId: CellId): Promise<AgentPubKey[]> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "get_writers",
+      payload: null,
+    });
+  }
+
+  public async grantWriterRole(cellId: CellId, agent: AgentPubKey): Promise<void> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "grant_writer_role",
+      payload: agent,
+    });
+  }
+
+  public async revokeWriterRole(cellId: CellId, agent: AgentPubKey): Promise<void> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "revoke_writer_role",
       payload: agent,
     });
   }

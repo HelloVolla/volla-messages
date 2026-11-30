@@ -22,6 +22,8 @@ pub struct Message {
     pub bucket: u32,
     pub images: Vec<File>,
     pub message_type: MessageType,
+    #[serde(default)]
+    pub role_evidence: Option<ActionHash>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -31,10 +33,15 @@ pub struct MessageRecord {
     pub message: Option<Message>,
 }
 pub fn validate_create_message(
-    _action: TypedAction<EntryCreationData>,
-    _message: Message,
+    action: TypedAction<EntryCreationData>,
+    message: Message,
 ) -> ExternResult<ValidateCallbackResult> {
-    Ok(ValidateCallbackResult::Valid)
+    let read_only = crate::conversation_properties()?
+        .is_some_and(|props| props.mode == crate::ConversationMode::ModeratedReadOnly);
+    if !read_only {
+        return Ok(ValidateCallbackResult::Valid);
+    }
+    crate::require_owner_moderator_or_writer(action.author(), message.role_evidence)
 }
 pub fn validate_update_message(
     action: TypedAction<UpdateData>,

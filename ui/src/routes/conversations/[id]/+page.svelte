@@ -5,7 +5,7 @@
   import { goto } from "$app/navigation";
   import Header from "$lib/Header.svelte";
   import { t } from "$translations";
-  import { Privacy, type LocalFile } from "$lib/types";
+  import { ConversationMode, Privacy, type LocalFile } from "$lib/types";
   import ConversationMessageInput from "./ConversationMessageInput.svelte";
   import ConversationEmpty from "./ConversationEmpty.svelte";
   import ConversationMessages from "./ConversationMessages.svelte";
@@ -95,6 +95,11 @@
   let noMoreOlderMessages = false;
 
   $: iAmProgenitor = $conversation.dnaProperties.progenitor === myPubKeyB64;
+  $: canPost =
+    $conversation.dnaProperties.mode !== ConversationMode.ModeratedReadOnly ||
+    iAmProgenitor ||
+    $conversation.moderators.includes(myPubKeyB64) ||
+    $conversation.writers.includes(myPubKeyB64);
 
   $: if ($page.params.id) {
   noMoreOlderMessages = false;
@@ -327,12 +332,18 @@ async function loadMoreMessages() {
   </div>
 </div>
 
-<ConversationMessageInput
-  bind:ref={conversationMessageInputRef}
-  disabled={sending}
-  loading={sending}
-  on:send={(e) => sendMessage(e.detail.text, e.detail.files)}
-/>
+{#if canPost}
+  <ConversationMessageInput
+    bind:ref={conversationMessageInputRef}
+    disabled={sending}
+    loading={sending}
+    on:send={(e) => sendMessage(e.detail.text, e.detail.files)}
+  />
+{:else}
+  <p class="text-secondary-400 dark:text-secondary-300 p-4 text-center text-sm">
+    {$t("common.read_only_notice")}
+  </p>
+{/if}
 
 <DialogConfirm
   bind:open={showDeleteDialog}
