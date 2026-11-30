@@ -41,18 +41,37 @@ pub fn live_anchored_entries(
     Ok(entries)
 }
 
-fn role_grants_for(agent: &AgentPubKey) -> ExternResult<Vec<ActionHash>> {
+fn live_role_grants() -> ExternResult<Vec<(ActionHash, RoleGrant)>> {
     Ok(live_anchored_entries(ROLES_ANCHOR, LinkTypes::AllRoleGrants)?
         .into_iter()
         .filter_map(|(hash, entry)| match entry {
-            EntryTypes::RoleGrant(grant) if &grant.for_agent == agent => Some(hash),
+            EntryTypes::RoleGrant(grant) => Some((hash, grant)),
             _ => None,
         })
         .collect())
 }
 
+fn role_grants_for(agent: &AgentPubKey) -> ExternResult<Vec<ActionHash>> {
+    Ok(live_role_grants()?
+        .into_iter()
+        .filter(|(_, grant)| &grant.for_agent == agent)
+        .map(|(hash, _)| hash)
+        .collect())
+}
+
 pub fn find_role_grant(agent: &AgentPubKey) -> ExternResult<Option<ActionHash>> {
     Ok(role_grants_for(agent)?.into_iter().next())
+}
+
+#[hdk_extern]
+pub fn get_moderators(_: ()) -> ExternResult<Vec<AgentPubKey>> {
+    let mut moderators = Vec::new();
+    for (_, grant) in live_role_grants()? {
+        if !moderators.contains(&grant.for_agent) {
+            moderators.push(grant.for_agent);
+        }
+    }
+    Ok(moderators)
 }
 
 #[hdk_extern]
