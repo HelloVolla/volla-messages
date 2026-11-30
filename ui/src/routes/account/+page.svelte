@@ -11,8 +11,8 @@
   import ButtonIconBare from "$lib/ButtonIconBare.svelte";
   import InputImageAvatar from "$lib/InputImageAvatar.svelte";
   import { type CellProfileStore, type ProfileStore } from "$store/ProfileStore";
-  import Button from "$lib/Button.svelte";
   import DialogConfirm from "$lib/DialogConfirm.svelte";
+  import SvgIcon from "$lib/SvgIcon.svelte";
   import { canExportLogs, exportLogs, isLite } from "$lib/logsExport";
 
   const profileStore = getContext<{ getStore: () => ProfileStore }>("profileStore").getStore();
@@ -31,6 +31,7 @@
   let logsExportable = false;
   let lite = false;
   let showExportLogsDialog = false;
+  let menuOpen = false;
   let exportingLogs = false;
 
   onMount(async () => {
@@ -72,7 +73,43 @@
   }
 </script>
 
-<Header back />
+<Header back>
+  <div slot="right" class="relative flex items-center justify-center">
+    {#if logsExportable}
+      <ButtonIconBare
+        icon="dotsVertical"
+        moreClasses="!h-[20px] !w-[20px] text-base"
+        moreClassesButton="p-4"
+        disabled={exportingLogs}
+        on:click={() => (menuOpen = !menuOpen)}
+      />
+      {#if menuOpen}
+        <!-- Closes the menu on any tap outside it. -->
+        <button
+          class="fixed inset-0 z-20 cursor-default"
+          aria-label={$t("common.cancel")}
+          on:click={() => (menuOpen = false)}
+        />
+        <ul
+          class="bg-surface-100 dark:bg-surface-900 absolute right-2 top-full z-30 rounded-md border-2 p-2 shadow-md"
+        >
+          <li>
+            <button
+              class="flex flex-row items-center justify-start whitespace-nowrap"
+              on:click={() => {
+                menuOpen = false;
+                showExportLogsDialog = true;
+              }}
+            >
+              <SvgIcon icon="download" moreClasses="mr-2 text-primary-500" />
+              <span class="text-xs">{$t("common.export_logs")}</span>
+            </button>
+          </li>
+        </ul>
+      {/if}
+    {/if}
+  </div>
+</Header>
 
 <div class="flex w-full grow flex-col items-center">
   <InputImageAvatar
@@ -128,18 +165,6 @@
     />
   </div>
 
-  {#if logsExportable}
-    <div class="mb-8">
-      <Button
-        icon="download"
-        loading={exportingLogs}
-        disabled={exportingLogs}
-        on:click={() => (showExportLogsDialog = true)}
-      >
-        {$t("common.export_logs")}
-      </Button>
-    </div>
-  {/if}
 </div>
 
 <DialogConfirm
