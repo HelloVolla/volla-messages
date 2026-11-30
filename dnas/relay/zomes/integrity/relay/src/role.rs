@@ -1,6 +1,6 @@
 use hdi::prelude::*;
 
-use crate::{conversation_properties, EntryTypes};
+use crate::{conversation_properties, EntryTypes, UnitEntryTypes};
 
 pub const ROLES_ANCHOR: &str = "roles";
 pub const MEMBERS_ANCHOR: &str = "members";
@@ -87,6 +87,8 @@ pub fn validate_delete_link_all_role_grants(
 #[hdk_entry_helper]
 pub struct Membership {
     pub for_agent: AgentPubKey,
+    #[serde(default)]
+    pub issuer_evidence: Option<ActionHash>,
 }
 
 pub fn validate_create_membership(
@@ -94,11 +96,45 @@ pub fn validate_create_membership(
     membership: Membership,
 ) -> ExternResult<ValidateCallbackResult> {
     if action.author() != &membership.for_agent {
+        return require_owner_or_moderator(action.author(), membership.issuer_evidence);
+    }
+    let Some(prev_action) = action.prev_action() else {
         return Ok(ValidateCallbackResult::Invalid(
-            "Membership can only be created by the agent it is for".to_string(),
+            "a Membership cannot be the first action of a chain".to_string(),
+        ));
+    };
+    if has_admitted_self_before(action.author(), prev_action)? {
+        return Ok(ValidateCallbackResult::Invalid(
+            "an agent can admit themselves only once; after removal only the owner or a Moderator can add them back"
+                .to_string(),
         ));
     }
     Ok(ValidateCallbackResult::Valid)
+}
+
+fn has_admitted_self_before(author: &AgentPubKey, chain_top: &ActionHash) -> ExternResult<bool> {
+    let membership_type = ScopedEntryDefIndex::try_from(UnitEntryTypes::Membership)?;
+    let activity = must_get_agent_activity(
+        author.clone(),
+        ChainFilter::new(chain_top.clone()).include_cached_entries(),
+    )?;
+    for item in activity {
+        let action = item.action.hashed.content;
+        let (Some(EntryType::App(def)), Some(entry_hash)) = (action.entry_type(), action.entry_hash()) else {
+            continue;
+        };
+        if def.zome_index != membership_type.zome_index || def.entry_index != membership_type.zome_type {
+            continue;
+        }
+        let entry = match item.cached_entry {
+            Some(entry) => entry,
+            None => must_get_entry(entry_hash.clone())?.content,
+        };
+        if Membership::try_from(entry).is_ok_and(|membership| &membership.for_agent == author) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub fn validate_delete_membership(

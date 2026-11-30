@@ -503,18 +503,56 @@ test('a Moderator can grant Writer, and revoking it blocks further posts', async
   });
 });
 
-test('a non-member cannot post, and a member who joined can', async () => {
+test('an agent without a Membership, such as a migrated member, joins on their first post', async () => {
   await runScenario(async scenario => {
     const [alice, bob] = await scenario.addPlayersWithApps([appSource, appSource]);
     await scenario.shareAllAgents();
     const networkSeed = uuidv4();
     const created = Date.now();
-    await createConversationCell(alice, networkSeed, alice.agentPubKey, created);
+    const aliceConversation = await createConversationCell(alice, networkSeed, alice.agentPubKey, created);
     const bobConversation = await createConversationCell(bob, networkSeed, alice.agentPubKey, created);
 
+    await createMessage(bobConversation);
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+
+    const members: AgentPubKey[] = await aliceConversation.callZome({
+      zome_name: "relay",
+      fn_name: "get_members",
+      payload: null,
+    });
+    assert.deepEqual(members.map(encodeHashToBase64), [encodeHashToBase64(bob.agentPubKey)]);
+  });
+});
+
+test('a removed member cannot admit themselves again, but the owner can add them back', async () => {
+  await runScenario(async scenario => {
+    const [alice, bob] = await scenario.addPlayersWithApps([appSource, appSource]);
+    await scenario.shareAllAgents();
+    const networkSeed = uuidv4();
+    const created = Date.now();
+    const aliceConversation = await createConversationCell(alice, networkSeed, alice.agentPubKey, created);
+    const bobConversation = await createConversationCell(bob, networkSeed, alice.agentPubKey, created);
+    await bobConversation.callZome({ zome_name: "relay", fn_name: "create_membership", payload: null });
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+
+    await aliceConversation.callZome({ zome_name: "relay", fn_name: "remove_member", payload: bob.agentPubKey });
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+
+    await expect(
+      bobConversation.callZome({ zome_name: "relay", fn_name: "create_membership", payload: null }),
+    ).rejects.toThrow();
     await expect(createMessage(bobConversation)).rejects.toThrow();
 
-    await bobConversation.callZome({ zome_name: "relay", fn_name: "create_membership", payload: null });
+    const removed: { agent: AgentPubKey; removed_at: number }[] = await aliceConversation.callZome({
+      zome_name: "relay",
+      fn_name: "get_removed_members",
+      payload: null,
+    });
+    assert.deepEqual(removed.map((r) => encodeHashToBase64(r.agent)), [encodeHashToBase64(bob.agentPubKey)]);
+
+    await aliceConversation.callZome({ zome_name: "relay", fn_name: "add_member", payload: bob.agentPubKey });
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+
     await createMessage(bobConversation);
   });
 });

@@ -149,8 +149,19 @@
   };
 
   const removeMember = async (agentPubKeyB64: AgentPubKeyB64) => {
-    await conversation.removeMember(agentPubKeyB64);
-    await messages.sendModeratorNotice("member_removed", agentPubKeyB64);
+    try {
+      await conversation.removeMember(agentPubKeyB64);
+    } catch (e) {
+      console.error("Failed to remove member", e);
+      toast.error($t("common.error_removing_member"));
+      return;
+    }
+    try {
+      await messages.sendModeratorNotice("member_removed", agentPubKeyB64);
+    } catch (e) {
+      console.error("Failed to send removal notice", e);
+      toast.error($t("common.error_removal_notice"));
+    }
   };
 
   const toggleModerator = async (agentPubKeyB64: AgentPubKeyB64) => {

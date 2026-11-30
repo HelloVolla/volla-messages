@@ -543,4 +543,15 @@ export class RelayClient {
       payload: agent,
     });
   }
+
+  public async getRemovedMembers(
+    cellId: CellId,
+  ): Promise<{ agent: AgentPubKey; removed_at: number }[]> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "get_removed_members",
+      payload: null,
+    });
+  }
 }

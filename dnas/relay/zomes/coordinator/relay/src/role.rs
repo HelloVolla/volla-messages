@@ -92,7 +92,7 @@ pub fn find_message_role_evidence() -> ExternResult<Option<ActionHash>> {
         return Ok(None);
     }
     if props.mode != ConversationMode::ModeratedReadOnly {
-        return find_membership(&me);
+        return join_as_member().map(Some);
     }
     match find_role_grant(&me, GrantedRole::Moderator)? {
         Some(hash) => Ok(Some(hash)),
@@ -197,15 +197,112 @@ pub fn get_members(_: ()) -> ExternResult<Vec<AgentPubKey>> {
 
 #[hdk_extern]
 pub fn create_membership(_: ()) -> ExternResult<()> {
+    join_as_member()?;
+    Ok(())
+}
+
+fn join_as_member() -> ExternResult<ActionHash> {
     let me = agent_info()?.agent_initial_pubkey;
-    let membership_hash = create_entry(&EntryTypes::Membership(Membership { for_agent: me }))?;
+    if let Some(membership_hash) = find_membership(&me)? {
+        return Ok(membership_hash);
+    }
+    if has_admitted_self_before(&me)? {
+        return Err(wasm_error!(WasmErrorInner::Guest(
+            "You were removed from this conversation".to_string()
+        )));
+    }
+    create_membership_for(me, None)
+}
+
+fn has_admitted_self_before(me: &AgentPubKey) -> ExternResult<bool> {
+    let own_memberships = query(
+        ChainQueryFilter::new()
+            .entry_type(UnitEntryTypes::Membership.try_into()?)
+            .include_entries(true),
+    )?;
+    for record in own_memberships {
+        if let Some(EntryTypes::Membership(membership)) = typed_entry(&record)? {
+            if &membership.for_agent == me {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+#[hdk_extern]
+pub fn add_member(agent: AgentPubKey) -> ExternResult<()> {
+    if find_membership(&agent)?.is_some() {
+        return Ok(());
+    }
+    let me = agent_info()?.agent_initial_pubkey;
+    create_membership_for(agent, find_role_grant(&me, GrantedRole::Moderator)?)?;
+    Ok(())
+}
+
+fn create_membership_for(
+    agent: AgentPubKey,
+    issuer_evidence: Option<ActionHash>,
+) -> ExternResult<ActionHash> {
+    let membership_hash = create_entry(&EntryTypes::Membership(Membership {
+        for_agent: agent,
+        issuer_evidence,
+    }))?;
     create_link(
         Path::from(MEMBERS_ANCHOR).path_entry_hash()?,
-        membership_hash,
+        membership_hash.clone(),
         LinkTypes::AllMemberships,
         (),
     )?;
-    Ok(())
+    Ok(membership_hash)
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct RemovedMember {
+    pub agent: AgentPubKey,
+    pub removed_at: Timestamp,
+}
+
+#[hdk_extern]
+pub fn get_removed_members(_: ()) -> ExternResult<Vec<RemovedMember>> {
+    let links = get_links(
+        LinkQuery {
+            base: Path::from(MEMBERS_ANCHOR).path_entry_hash()?.into(),
+            link_type: LinkTypes::AllMemberships.try_into_filter()?,
+            tag_prefix: None,
+            after: None,
+            before: None,
+            author: None,
+        },
+        GetStrategy::Local,
+    )?;
+    let mut live: Vec<AgentPubKey> = Vec::new();
+    let mut removed: Vec<RemovedMember> = Vec::new();
+    for link in links {
+        let Some(action_hash) = link.target.into_action_hash() else {
+            continue;
+        };
+        let Some(Details::Record(details)) = get_details(action_hash, GetOptions::local())? else {
+            continue;
+        };
+        let Some(EntryTypes::Membership(membership)) = typed_entry(&details.record)? else {
+            continue;
+        };
+        let Some(removed_at) = details.deletes.iter().map(|delete| delete.action().timestamp()).max() else {
+            live.push(membership.for_agent);
+            continue;
+        };
+        match removed.iter_mut().find(|r| r.agent == membership.for_agent) {
+            Some(existing) if existing.removed_at < removed_at => existing.removed_at = removed_at,
+            Some(_) => {}
+            None => removed.push(RemovedMember {
+                agent: membership.for_agent,
+                removed_at,
+            }),
+        }
+    }
+    removed.retain(|r| !live.contains(&r.agent));
+    Ok(removed)
 }
 
 #[hdk_extern]

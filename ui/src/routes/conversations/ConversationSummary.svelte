@@ -4,7 +4,7 @@
   import { pan, type PanCustomEvent } from "svelte-gestures";
   import SvgIcon from "../../lib/SvgIcon.svelte";
   import { t } from "$translations";
-  import { encodeCellIdToBase64, isMobile } from "$lib/utils";
+  import { encodeCellIdToBase64, isMobile, isWrittenAfterRemoval } from "$lib/utils";
   import { deriveCellConversationStore, type ConversationStore } from "$store/ConversationStore";
   import { Privacy, type CellIdB64 } from "$lib/types";
   import { goto } from "$app/navigation";
@@ -214,7 +214,7 @@
 
           {#if $conversation.dnaProperties.privacy === Privacy.Private && $mergedProfileContact.count === 1 && $invite.length > 0}
             <span class="text-secondary-400">{$t("common.unconfirmed")}</span>
-          {:else if $conversationLatestMessage}
+          {:else if $conversationLatestMessage && !isWrittenAfterRemoval($conversation, $conversationLatestMessage)}
             <div class="min-w-0 flex-1">
               <MessagePreview {cellIdB64} messageExtended={$conversationLatestMessage} />
             </div>

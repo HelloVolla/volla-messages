@@ -1078,7 +1078,7 @@ const paginationState = writable<Record<string, PaginationState>>({});
 }
 
 export interface CellConversationMessageStore
-  extends GenericKeyValueStoreReadable<Record<ActionHashB64, MessageExtended>> {
+  extends GenericKeyValueStoreReadable<MessageExtended> {
   initialize: () => Promise<void>;
   loadMessagesInCurrentBucketTargetCount: (
     local: boolean,

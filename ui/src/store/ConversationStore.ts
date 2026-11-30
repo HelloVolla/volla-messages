@@ -3,6 +3,7 @@ import {
   decodeHashFromBase64,
   encodeHashToBase64,
   type AgentPubKeyB64,
+  type CellId,
   type ClonedCell,
 } from "@holochain/client";
 import {
@@ -197,6 +198,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
 
   async function removeMember(key: CellIdB64, agentPubKeyB64: AgentPubKeyB64): Promise<void> {
     await client.removeMember(decodeCellIdFromBase64(key), decodeHashFromBase64(agentPubKeyB64));
+    const removedMembers = await fetchRemovedMembers(decodeCellIdFromBase64(key));
     conversations.update((c) => ({
       ...c,
       [key]: {
@@ -204,8 +206,16 @@ export function createConversationStore(client: RelayClient): ConversationStore 
         members: c[key].members.filter((a) => a !== agentPubKeyB64),
         moderators: c[key].moderators.filter((a) => a !== agentPubKeyB64),
         writers: c[key].writers.filter((a) => a !== agentPubKeyB64),
+        removedMembers,
       },
     }));
+  }
+
+  async function fetchRemovedMembers(
+    cellId: CellId,
+  ): Promise<ConversationExtended["removedMembers"]> {
+    const removed = await client.getRemovedMembers(cellId);
+    return Object.fromEntries(removed.map((r) => [encodeHashToBase64(r.agent), r.removed_at]));
   }
 
   async function updateUnread(key: CellIdB64, val: boolean): Promise<void> {
@@ -272,6 +282,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     const members = cellInfo.enabled
       ? (await client.getMembers(cellInfo.cell_id)).map(encodeHashToBase64)
       : [];
+    const removedMembers = cellInfo.enabled ? await fetchRemovedMembers(cellInfo.cell_id) : {};
 
     // Generate a public invite code
     // If the conversation is Private, this is undefined
@@ -296,6 +307,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
       moderators,
       writers,
       members,
+      removedMembers,
 
       // persisted fields
       unread: get(unread)[key] || false,

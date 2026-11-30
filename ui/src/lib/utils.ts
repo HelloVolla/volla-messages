@@ -9,7 +9,12 @@ import { setModeCurrent } from "@skeletonlabs/skeleton";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Base64 } from "js-base64";
 import type { AgentPubKeyB64, CellId } from "@holochain/client";
-import { DeliveryStatus, type CellIdB64, type MessageExtended } from "./types";
+import {
+  DeliveryStatus,
+  type CellIdB64,
+  type ConversationExtended,
+  type MessageExtended,
+} from "./types";
 import { format } from "date-fns";
 
 /**
@@ -172,4 +177,12 @@ export function computeDeliveryStatus(
   if (ackCount === 0) return DeliveryStatus.Sent;
   if (ackCount < recipients.length) return DeliveryStatus.DeliveredPartial;
   return DeliveryStatus.DeliveredAll;
+}
+
+export function isWrittenAfterRemoval(
+  conversation: ConversationExtended,
+  message: MessageExtended,
+): boolean {
+  const removedAt = conversation.removedMembers[message.authorAgentPubKeyB64];
+  return removedAt !== undefined && message.timestamp >= removedAt;
 }

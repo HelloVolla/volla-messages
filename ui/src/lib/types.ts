@@ -163,6 +163,7 @@ export interface ConversationExtended {
   moderators: AgentPubKeyB64[];
   writers: AgentPubKeyB64[];
   members: AgentPubKeyB64[];
+  removedMembers: { [agentPubKeyB64: AgentPubKeyB64]: number };
 
   // Locally persisted data
   unread: boolean;
