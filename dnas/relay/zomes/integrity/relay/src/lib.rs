@@ -136,6 +136,7 @@ pub fn validate_agent_joining(
 }
 
 fn validate_update_call_entry(
+    author: &AgentPubKey,
     entry: EntryTypes,
     original: &Record,
 ) -> ExternResult<ValidateCallbackResult> {
@@ -147,7 +148,7 @@ fn validate_update_call_entry(
     match entry {
         EntryTypes::Conference(conference) => {
             match original.entry().to_app_option::<Conference>().map_err(|e| wasm_error!(e))? {
-                Some(o) => validate_update_conference(&conference, &o),
+                Some(o) => validate_update_conference(author, &conference, &o),
                 None => mismatch(),
             }
         }
@@ -156,7 +157,7 @@ fn validate_update_call_entry(
             .to_app_option::<ConferenceParticipant>()
             .map_err(|e| wasm_error!(e))?
         {
-            Some(o) => validate_update_conference_participant(&participant, &o),
+            Some(o) => validate_update_conference_participant(author, &participant, &o),
             None => mismatch(),
         },
         _ => Ok(ValidateCallbackResult::Valid),
@@ -177,7 +178,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::Message(message) => validate_create_message(action, message),
                     EntryTypes::Contact(contact) => validate_create_contact(action, contact),
                     EntryTypes::Conference(conference) => {
-                        validate_create_conference(&action.header.author, &conference)
+                        validate_create_conference(&action.header.author, &conference, &dna_info()?.hash)
                     }
                     EntryTypes::ConferenceParticipant(participant) => {
                         validate_create_conference_participant(&action.header.author, &participant)
@@ -234,7 +235,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::Message(message) => validate_update_message(action, message),
                     EntryTypes::Config(config) => validate_update_config(action, config),
                     entry @ (EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_)) => {
-                        validate_update_call_entry(entry, &must_get_valid_record(original_action_hash)?)
+                        validate_update_call_entry(&action.header.author, entry, &must_get_valid_record(original_action_hash)?)
                     }
                 }
             }
@@ -412,7 +413,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::Message(message) => validate_create_message(action, message),
                     EntryTypes::Contact(contact) => validate_create_contact(action, contact),
                     EntryTypes::Conference(conference) => {
-                        validate_create_conference(&action.header.author, &conference)
+                        validate_create_conference(&action.header.author, &conference, &dna_info()?.hash)
                     }
                     EntryTypes::ConferenceParticipant(participant) => {
                         validate_create_conference_participant(&action.header.author, &participant)
@@ -507,7 +508,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         }
                     }
                     entry @ (EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_)) => {
-                        validate_update_call_entry(entry, &original_record)
+                        validate_update_call_entry(&action.header.author, entry, &original_record)
                     }
                 }
             }

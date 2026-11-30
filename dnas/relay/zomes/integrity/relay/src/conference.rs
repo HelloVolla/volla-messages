@@ -136,6 +136,10 @@ pub enum CallSignalType {
 
 pub const ACTIVE_CALLS_PATH: &str = "active_calls";
 
+pub fn conference_room_id(dna: &DnaHash, creator: &AgentPubKey, created_at: Timestamp) -> String {
+    format!("room_{}_{}_{}", dna, creator, created_at.as_micros())
+}
+
 pub fn conference_room_path(room_id: &str) -> Path {
     Path::from(format!("conference_rooms.{}", room_id))
 }
@@ -171,17 +175,25 @@ fn must_get_conference(hash: AnyLinkableHash) -> ExternResult<Option<Conference>
 pub fn validate_create_conference(
     author: &AgentPubKey,
     conference: &Conference,
+    dna: &DnaHash,
 ) -> ExternResult<ValidateCallbackResult> {
     if conference.creator != *author || conference.current_host != *author {
         return invalid("A conference can only be created by its own creator and host");
+    }
+    if conference.room_id != conference_room_id(dna, author, conference.created_at) {
+        return invalid("A conference's room id must be derived from its creator");
     }
     Ok(ValidateCallbackResult::Valid)
 }
 
 pub fn validate_update_conference(
+    author: &AgentPubKey,
     conference: &Conference,
     original: &Conference,
 ) -> ExternResult<ValidateCallbackResult> {
+    if *author != original.creator {
+        return invalid("Only the creator of a conference can update it");
+    }
     if conference.room_id != original.room_id
         || conference.creator != original.creator
         || conference.created_at != original.created_at
@@ -202,14 +214,19 @@ pub fn validate_create_conference_participant(
 }
 
 pub fn validate_update_conference_participant(
+    author: &AgentPubKey,
     participant: &ConferenceParticipant,
     original: &ConferenceParticipant,
 ) -> ExternResult<ValidateCallbackResult> {
+    if *author != original.agent {
+        return invalid("Only the participant can update their own record");
+    }
     if participant.agent != original.agent
         || participant.room_id != original.room_id
         || participant.conference_hash != original.conference_hash
+        || participant.role != original.role
     {
-        return invalid("A participant update cannot change its agent, room or conference");
+        return invalid("A participant update cannot change its agent, room, conference or role");
     }
     Ok(ValidateCallbackResult::Valid)
 }
@@ -321,16 +338,21 @@ mod tests {
         AgentPubKey::from_raw_36(vec![n; 36])
     }
 
+    fn dna() -> DnaHash {
+        DnaHash::from_raw_36(vec![7; 36])
+    }
+
     fn valid(r: ExternResult<ValidateCallbackResult>) -> bool {
         matches!(r, Ok(ValidateCallbackResult::Valid))
     }
 
     fn conference(creator: &AgentPubKey) -> Conference {
+        let created_at = Timestamp::from_micros(1);
         Conference {
-            room_id: "room".into(),
+            room_id: conference_room_id(&dna(), creator, created_at),
             creator: creator.clone(),
             current_host: creator.clone(),
-            created_at: Timestamp::from_micros(1),
+            created_at,
             is_active: true,
             max_participants: None,
         }
@@ -364,31 +386,42 @@ mod tests {
     }
 
     #[test]
-    fn conferences_and_participants_belong_to_their_author() {
-        assert!(valid(validate_create_conference(&agent(1), &conference(&agent(1)))));
-        assert!(!valid(validate_create_conference(&agent(2), &conference(&agent(1)))));
+    fn conferences_belong_to_their_creator_and_room() {
+        assert!(valid(validate_create_conference(&agent(1), &conference(&agent(1)), &dna())));
+        assert!(!valid(validate_create_conference(&agent(2), &conference(&agent(1)), &dna())));
+        let mut squatted = conference(&agent(2));
+        squatted.room_id = conference(&agent(1)).room_id;
+        assert!(!valid(validate_create_conference(&agent(2), &squatted, &dna())));
+    }
+
+    #[test]
+    fn participants_belong_to_their_agent() {
         assert!(valid(validate_create_conference_participant(&agent(1), &participant(&agent(1)))));
         assert!(!valid(validate_create_conference_participant(&agent(2), &participant(&agent(1)))));
     }
 
     #[test]
-    fn updates_keep_identity_fields() {
+    fn only_the_creator_updates_a_conference() {
         let original = conference(&agent(1));
         let mut ended = original.clone();
         ended.is_active = false;
-        ended.current_host = agent(2);
-        assert!(valid(validate_update_conference(&ended, &original)));
+        assert!(valid(validate_update_conference(&agent(1), &ended, &original)));
+        assert!(!valid(validate_update_conference(&agent(2), &ended, &original)));
         let mut hijacked = original.clone();
         hijacked.creator = agent(2);
-        assert!(!valid(validate_update_conference(&hijacked, &original)));
+        assert!(!valid(validate_update_conference(&agent(1), &hijacked, &original)));
+    }
 
+    #[test]
+    fn only_the_participant_updates_their_record_and_never_its_role() {
         let p = participant(&agent(1));
         let mut left = p.clone();
         left.is_active = false;
-        assert!(valid(validate_update_conference_participant(&left, &p)));
-        let mut moved = p.clone();
-        moved.agent = agent(2);
-        assert!(!valid(validate_update_conference_participant(&moved, &p)));
+        assert!(valid(validate_update_conference_participant(&agent(1), &left, &p)));
+        assert!(!valid(validate_update_conference_participant(&agent(2), &left, &p)));
+        let mut promoted = p.clone();
+        promoted.role = ConferenceRole::Host;
+        assert!(!valid(validate_update_conference_participant(&agent(1), &promoted, &p)));
     }
 
     #[test]

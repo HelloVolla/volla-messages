@@ -361,10 +361,8 @@ pub fn create_conference(input: CreateConferenceInput) -> ExternResult<CreateCon
         )));
     }
 
-    let dna_info = dna_info()?;
     let timestamp = sys_time()?;
-    let (secs, nanos) = timestamp.as_seconds_and_nanos();
-    let room_id = format!("room_{}_{}_{}", dna_info.hash.to_string(), secs, nanos);
+    let room_id = conference_room_id(&dna_info()?.hash, &agent_info.agent_initial_pubkey, timestamp);
 
     info!("[Rust] Generated room ID: {}", room_id);
 
@@ -585,7 +583,7 @@ pub fn leave_conference(room_id: String) -> ExternResult<()> {
     if get_room_participants(&room_id)?.is_empty() {
         if let Some((conference_hash, mut conference)) = get_conference(&room_id)? {
             conference.is_active = false;
-            update_entry(conference_hash.clone(), &EntryTypes::Conference(conference))?;
+            update_conference_if_mine(conference_hash.clone(), conference)?;
             remove_active_call_link(&conference_hash)?;
         }
     }
@@ -720,14 +718,7 @@ pub fn claim_host(room_id: String) -> ExternResult<()> {
     }
 
     conference.current_host = agent_info.agent_initial_pubkey.clone();
-    update_entry(conference_hash.clone(), &EntryTypes::Conference(conference))?;
-
-    if let Some((p_hash, mut participant)) =
-        get_participant(&conference_hash, &agent_info.agent_initial_pubkey)?
-    {
-        participant.role = ConferenceRole::Host;
-        update_entry(p_hash, &EntryTypes::ConferenceParticipant(participant))?;
-    }
+    update_conference_if_mine(conference_hash.clone(), conference)?;
 
     let agents: Vec<AgentPubKey> = get_all_participants(&conference_hash)?
         .into_iter()
@@ -788,21 +779,15 @@ pub fn transfer_host(input: TransferHostInput) -> ExternResult<()> {
         .ok_or_else(|| wasm_error!(WasmErrorInner::Guest("Conference not found".to_string())))?;
 
     // Get target participant
-    let (target_hash, mut target_participant) = get_participant(&conference_hash, &input.new_host)?
+    get_participant(&conference_hash, &input.new_host)?
         .ok_or_else(|| wasm_error!(WasmErrorInner::Guest("Target is not a participant".to_string())))?;
 
     // Get caller's participant entry
-    let (caller_hash, mut caller_participant) = get_participant(&conference_hash, &agent_info.agent_initial_pubkey)?
+    get_participant(&conference_hash, &agent_info.agent_initial_pubkey)?
         .ok_or_else(|| wasm_error!(WasmErrorInner::Guest("Caller participant not found".to_string())))?;
 
-    // Update roles
-    target_participant.role = ConferenceRole::Host;
-    caller_participant.role = ConferenceRole::CoHost;
     conference.current_host = input.new_host.clone();
-
-    update_entry(target_hash, &EntryTypes::ConferenceParticipant(target_participant))?;
-    update_entry(caller_hash, &EntryTypes::ConferenceParticipant(caller_participant))?;
-    update_entry(conference_hash.clone(), &EntryTypes::Conference(conference))?;
+    update_conference_if_mine(conference_hash.clone(), conference)?;
 
     // Notify all participants
     let participants = get_all_participants(&conference_hash)?;
@@ -851,7 +836,7 @@ pub fn change_participant_role(input: RoleChangeInput) -> ExternResult<()> {
     let (conference_hash, _) = get_conference(&input.room_id)?
         .ok_or_else(|| wasm_error!(WasmErrorInner::Guest("Conference not found".to_string())))?;
 
-    let (target_hash, mut target_participant) = get_participant(&conference_hash, &input.target)?
+    get_participant(&conference_hash, &input.target)?
         .ok_or_else(|| wasm_error!(WasmErrorInner::Guest("Target is not a participant".to_string())))?;
 
     if input.target == agent_info.agent_initial_pubkey {
@@ -860,8 +845,6 @@ pub fn change_participant_role(input: RoleChangeInput) -> ExternResult<()> {
         )));
     }
 
-    target_participant.role = input.new_role.clone();
-    update_entry(target_hash, &EntryTypes::ConferenceParticipant(target_participant))?;
 
     // Notify the target of their new role
     send_conference_signal(
@@ -945,6 +928,13 @@ fn get_room_participants(room_id: &str) -> ExternResult<Vec<AgentPubKey>> {
         .collect())
 }
 
+fn update_conference_if_mine(hash: ActionHash, conference: Conference) -> ExternResult<()> {
+    if conference.creator == agent_info()?.agent_initial_pubkey {
+        update_entry(hash, &EntryTypes::Conference(conference))?;
+    }
+    Ok(())
+}
+
 fn deactivate_conference(
     room_id: &str,
     conference_hash: ActionHash,
@@ -955,13 +945,12 @@ fn deactivate_conference(
     }
 
     conference.is_active = false;
-    update_entry(conference_hash.clone(), &EntryTypes::Conference(conference))?;
+    update_conference_if_mine(conference_hash.clone(), conference)?;
 
-    for participant in get_all_participants(&conference_hash)? {
-        if let Some((p_hash, mut p)) = get_participant(&conference_hash, &participant.agent)? {
-            p.is_active = false;
-            let _ = update_entry(p_hash, &EntryTypes::ConferenceParticipant(p));
-        }
+    let me = agent_info()?.agent_initial_pubkey;
+    if let Some((p_hash, mut p)) = get_participant(&conference_hash, &me)? {
+        p.is_active = false;
+        update_entry(p_hash, &EntryTypes::ConferenceParticipant(p))?;
     }
 
     remove_room_participant(room_id)?;
