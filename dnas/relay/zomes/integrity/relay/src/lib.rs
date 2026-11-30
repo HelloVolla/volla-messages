@@ -28,6 +28,7 @@ pub enum EntryTypes {
     MigrationInfoPrivate(MigrationInfo),
     MigrationInfoPublic(MigrationInfo),
     RoleGrant(RoleGrant),
+    RoleEvidenceEntry(RoleEvidenceEntry),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -160,6 +161,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         validate_create_migration_info(action, info)
                     }
                     EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
+                    EntryTypes::RoleEvidenceEntry(role_evidence_entry) => validate_create_role_evidence_entry(action, role_evidence_entry),
                 }
             }
             OpEntry::UpdateEntry { app_entry, action } => {
@@ -175,6 +177,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         validate_update_migration_info()
                     }
                     EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
+                    EntryTypes::RoleEvidenceEntry(role_evidence_entry) => validate_create_role_evidence_entry(action, role_evidence_entry),
                 }
             }
             _ => Ok(ValidateCallbackResult::Valid),
@@ -232,6 +235,23 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                             role_grant,
                             original_create_action,
                             original_role_grant,
+                        )
+                    }
+                    EntryTypes::RoleEvidenceEntry(role_evidence_entry) => {
+                        let original_app_entry = must_get_valid_record(original_action_hash)?;
+                        let original_role_evidence_entry = match RoleEvidenceEntry::try_from(original_app_entry) {
+                            Ok(entry) => entry,
+                            Err(e) => {
+                                return Ok(ValidateCallbackResult::Invalid(format!(
+                                    "Expected to get RoleEvidenceEntry from Record: {e:?}"
+                                )));
+                            }
+                        };
+                        validate_update_role_evidence_entry(
+                            action,
+                            role_evidence_entry,
+                            original_create_action,
+                            original_role_evidence_entry,
                         )
                     }
                 }
@@ -298,6 +318,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                 }
                 EntryTypes::RoleGrant(original_role_grant) => {
                     validate_delete_role_grant(action, original_action, original_role_grant)
+                }
+                EntryTypes::RoleEvidenceEntry(original_role_evidence_entry) => {
+                    validate_delete_role_evidence_entry(action, original_action, original_role_evidence_entry)
                 }
             }
         }
@@ -414,6 +437,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         validate_create_migration_info(action, info)
                     }
                     EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
+                    EntryTypes::RoleEvidenceEntry(role_evidence_entry) => validate_create_role_evidence_entry(action, role_evidence_entry),
                 }
             }
             OpRecord::UpdateEntry { app_entry, action } => {
@@ -532,6 +556,32 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                             Ok(result)
                         }
                     }
+                    EntryTypes::RoleEvidenceEntry(role_evidence_entry) => {
+                        let result = validate_create_role_evidence_entry(create_action, role_evidence_entry.clone())?;
+                        if let ValidateCallbackResult::Valid = result {
+                            let original_role_evidence_entry: Option<RoleEvidenceEntry> = original_record
+                                .entry()
+                                .to_app_option()
+                                .map_err(|e| wasm_error!(e))?;
+                            let original_role_evidence_entry = match original_role_evidence_entry {
+                                Some(role_evidence_entry) => role_evidence_entry,
+                                None => {
+                                    return Ok(ValidateCallbackResult::Invalid(
+                                        "The updated entry type must be the same as the original entry type"
+                                            .to_string(),
+                                    ));
+                                }
+                            };
+                            validate_update_role_evidence_entry(
+                                action,
+                                role_evidence_entry,
+                                original_action,
+                                original_role_evidence_entry,
+                            )
+                        } else {
+                            Ok(result)
+                        }
+                    }
                 }
             }
             OpRecord::DeleteEntry { action } => {
@@ -598,6 +648,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     }
                     EntryTypes::RoleGrant(original_role_grant) => {
                         validate_delete_role_grant(action, original_action, original_role_grant)
+                    }
+                    EntryTypes::RoleEvidenceEntry(original_role_evidence_entry) => {
+                        validate_delete_role_evidence_entry(action, original_action, original_role_evidence_entry)
                     }
                 }
             }
