@@ -15,8 +15,8 @@ pub enum RemoteSignalPayload {
     Conference(ConferenceRecord),
     PeerPing { from_agent: AgentPubKey },
     PeerPong { from_agent: AgentPubKey },
-    CallPresenceQuery { room_id: String, from_agent: AgentPubKey },
-    CallPresenceReply { room_id: String, from_agent: AgentPubKey },
+    CallPresenceQuery { room_id: String },
+    CallPresenceReply { room_id: String },
 }
 
 #[hdk_extern]
@@ -206,12 +206,14 @@ fn recv_remote_signal(payload: RemoteSignalPayload) -> ExternResult<()> {
         RemoteSignalPayload::PeerPong { from_agent } => {
             ping::handle_peer_pong(from_agent)
         }
-        RemoteSignalPayload::CallPresenceQuery { room_id, from_agent } => {
-            emit_signal(Signal::CallPresenceQuery { room_id, from_agent })
-        }
-        RemoteSignalPayload::CallPresenceReply { room_id, from_agent } => {
-            emit_signal(Signal::CallPresenceReply { room_id, from_agent })
-        }
+        RemoteSignalPayload::CallPresenceQuery { room_id } => emit_signal(Signal::CallPresenceQuery {
+            room_id,
+            from_agent: call_info()?.provenance,
+        }),
+        RemoteSignalPayload::CallPresenceReply { room_id } => emit_signal(Signal::CallPresenceReply {
+            room_id,
+            from_agent: call_info()?.provenance,
+        }),
     }
 }
 

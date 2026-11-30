@@ -86,7 +86,7 @@ export interface SimplePeerConferenceStore {
   reconcilePresence: (roomId: string) => Promise<void>;
   isInCall: (roomId: string) => boolean;
   isCallAttended: (roomId: string, cellIdB64: string) => Promise<boolean>;
-  notePresenceReply: (roomId: string) => void;
+  notePresenceReply: (roomId: string, fromAgent: AgentPubKeyB64) => void;
   recordPeerActivity: (agentB64: string) => void;
   cleanupAll: () => void;
   getIncomingInvitations: () => SimplePeerConferenceState[];
@@ -212,7 +212,7 @@ export function createSimplePeerConferenceStore(client: RelayClient): SimplePeer
     }
   }
 
-  const presenceWaiters = new Map<string, () => void>();
+  const presenceWaiters = new Map<string, { agents: Set<AgentPubKeyB64>; resolve: () => void }>();
 
   function isInCall(roomId: string): boolean {
     const conf = get(conferences).data[roomId];
@@ -232,18 +232,22 @@ export function createSimplePeerConferenceStore(client: RelayClient): SimplePeer
         presenceWaiters.delete(roomId);
         resolve(false);
       }, PRESENCE_TIMEOUT_MS);
-      presenceWaiters.set(roomId, () => {
-        clearTimeout(timer);
-        presenceWaiters.delete(roomId);
-        resolve(true);
+      presenceWaiters.set(roomId, {
+        agents: new Set(others.map((agent) => encodeHashToBase64(agent))),
+        resolve: () => {
+          clearTimeout(timer);
+          presenceWaiters.delete(roomId);
+          resolve(true);
+        },
       });
     });
     await client.queryCallPresence(roomId, others, cellId);
     return replied;
   }
 
-  function notePresenceReply(roomId: string): void {
-    presenceWaiters.get(roomId)?.();
+  function notePresenceReply(roomId: string, fromAgent: AgentPubKeyB64): void {
+    const waiter = presenceWaiters.get(roomId);
+    if (waiter?.agents.has(fromAgent)) waiter.resolve();
   }
 
   function getMyActiveCall(): { roomId: string; cellIdB64?: string } | null {

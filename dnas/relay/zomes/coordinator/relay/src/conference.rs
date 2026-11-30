@@ -988,11 +988,9 @@ pub struct CallPresenceReplyInput {
 
 #[hdk_extern]
 pub fn query_call_presence(input: CallPresenceQueryInput) -> ExternResult<()> {
-    let from_agent = agent_info()?.agent_initial_pubkey;
     send_remote_signal(
         crate::RemoteSignalPayload::CallPresenceQuery {
             room_id: input.room_id,
-            from_agent,
         },
         input.agents,
     )
@@ -1000,11 +998,9 @@ pub fn query_call_presence(input: CallPresenceQueryInput) -> ExternResult<()> {
 
 #[hdk_extern]
 pub fn reply_call_presence(input: CallPresenceReplyInput) -> ExternResult<()> {
-    let from_agent = agent_info()?.agent_initial_pubkey;
     send_remote_signal(
         crate::RemoteSignalPayload::CallPresenceReply {
             room_id: input.room_id,
-            from_agent,
         },
         vec![input.to],
     )

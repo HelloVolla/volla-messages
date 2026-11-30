@@ -66,7 +66,7 @@ export function createSignalHandler(
     }
 
     if (payload.type === "CallPresenceReply") {
-      conferenceStore.notePresenceReply(payload.room_id);
+      conferenceStore.notePresenceReply(payload.room_id, encodeHashToBase64(payload.from_agent));
       return;
     }
 
