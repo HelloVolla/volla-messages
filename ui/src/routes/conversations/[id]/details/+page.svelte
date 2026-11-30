@@ -5,7 +5,7 @@
   import Header from "$lib/Header.svelte";
   import SvgIcon from "$lib/SvgIcon.svelte";
   import { t } from "$translations";
-  import { Privacy } from "$lib/types";
+  import { ConversationMode, Privacy } from "$lib/types";
   import { goto } from "$app/navigation";
   import toast from "svelte-french-toast";
   import ButtonsCopyShareInline from "$lib/ButtonsCopyShareInline.svelte";
@@ -95,6 +95,8 @@
   let editingTitle = false;
 
   $: iAmProgenitor = myPubKeyB64 === $conversation.dnaProperties.progenitor;
+  $: iAmModerator = $conversation.moderators.includes(myPubKeyB64);
+  $: readOnly = $conversation.dnaProperties.mode === ConversationMode.ModeratedReadOnly;
 
   let pingInterval: ReturnType<typeof setInterval>;
 
@@ -131,6 +133,19 @@
       image: newImage,
     });
     image = newImage;
+  };
+
+  const toggleWriter = async (agentPubKeyB64: AgentPubKeyB64) => {
+    try {
+      if ($conversation.writers.includes(agentPubKeyB64)) {
+        await conversation.revokeWriter(agentPubKeyB64);
+      } else {
+        await conversation.grantWriter(agentPubKeyB64);
+      }
+    } catch (e) {
+      console.error("Failed to change writer role", e);
+      toast.error($t("common.error_updating_writer"));
+    }
   };
 
   const toggleModerator = async (agentPubKeyB64: AgentPubKeyB64) => {
@@ -265,6 +280,16 @@
               {$conversation.moderators.includes(publicKeyB64)
                 ? $t("common.remove_moderator")
                 : $t("common.make_moderator")}
+            </button>
+          {/if}
+          {#if readOnly && (iAmProgenitor || iAmModerator) && publicKeyB64 !== $conversation.dnaProperties.progenitor && !$conversation.moderators.includes(publicKeyB64)}
+            <button
+              class="text-secondary-300 ml-2 shrink-0 text-xs underline"
+              on:click={() => toggleWriter(publicKeyB64)}
+            >
+              {$conversation.writers.includes(publicKeyB64)
+                ? $t("common.remove_writer")
+                : $t("common.make_writer")}
             </button>
           {/if}
         </MemberListItem>

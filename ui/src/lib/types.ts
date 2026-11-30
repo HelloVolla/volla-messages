@@ -161,6 +161,7 @@ export interface ConversationExtended {
   publicInviteCode?: string; // undefined if the conversation is private
   config?: Config; // undefined if we have not fetched the Config entry
   moderators: AgentPubKeyB64[];
+  writers: AgentPubKeyB64[];
 
   // Locally persisted data
   unread: boolean;
@@ -186,7 +187,7 @@ export interface CreateConversationInput {
 export interface RelayDnaProperties {
   created: number;
   privacy: Privacy;
-  mode: ConversationMode;
+  mode?: ConversationMode;
 
   // This is *NOT* the type specified in the rust struct DnaProperties (there it is an AgentPubKey)
   //
@@ -201,7 +202,7 @@ export interface Invitation {
   created: number;
   networkSeed: string;
   privacy: Privacy;
-  mode: ConversationMode;
+  mode?: ConversationMode;
   progenitor: AgentPubKey;
   title: string;
   proof?: MembraneProof;

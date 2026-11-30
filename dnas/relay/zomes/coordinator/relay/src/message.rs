@@ -256,7 +256,8 @@ pub struct UpdateMessageInput {
     pub updated_message: Message,
 }
 #[hdk_extern]
-pub fn update_message(input: UpdateMessageInput) -> ExternResult<Record> {
+pub fn update_message(mut input: UpdateMessageInput) -> ExternResult<Record> {
+    input.updated_message.role_evidence = crate::role::find_message_role_evidence()?;
     let updated_message_hash =
         update_entry(input.previous_message_hash.clone(), &input.updated_message)?;
     create_link(

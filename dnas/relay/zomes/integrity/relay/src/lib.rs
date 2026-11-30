@@ -63,8 +63,9 @@ pub enum Privacy {
     Public,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, SerializedBytes, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, SerializedBytes, PartialEq, Default)]
 pub enum ConversationMode {
+    #[default]
     Unmoderated,
     Moderated,
     ModeratedReadOnly,
@@ -75,6 +76,7 @@ pub struct Properties {
     pub created: Timestamp,
     pub privacy: Privacy,
     pub progenitor: AgentPubKey,
+    #[serde(default)]
     pub mode: ConversationMode,
 }
 

@@ -35,6 +35,8 @@ export interface ConversationStore extends GenericKeyValueStore<ConversationExte
   updateConfig: (key: CellIdB64, val: Config) => Promise<void>;
   grantModerator: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   revokeModerator: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
+  grantWriter: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
+  revokeWriter: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   enable: (key: CellIdB64) => Promise<void>;
   disable: (key: CellIdB64) => Promise<void>;
   updateUnread: (key: CellIdB64, val: boolean) => Promise<void>;
@@ -169,6 +171,28 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     }));
   }
 
+  async function grantWriter(key: CellIdB64, agentPubKeyB64: AgentPubKeyB64): Promise<void> {
+    await client.grantWriterRole(decodeCellIdFromBase64(key), decodeHashFromBase64(agentPubKeyB64));
+    conversations.update((c) => ({
+      ...c,
+      [key]: {
+        ...c[key],
+        writers: [...c[key].writers, agentPubKeyB64],
+      },
+    }));
+  }
+
+  async function revokeWriter(key: CellIdB64, agentPubKeyB64: AgentPubKeyB64): Promise<void> {
+    await client.revokeWriterRole(decodeCellIdFromBase64(key), decodeHashFromBase64(agentPubKeyB64));
+    conversations.update((c) => ({
+      ...c,
+      [key]: {
+        ...c[key],
+        writers: c[key].writers.filter((a) => a !== agentPubKeyB64),
+      },
+    }));
+  }
+
   async function updateUnread(key: CellIdB64, val: boolean): Promise<void> {
     unread.update((c) => ({
       ...c,
@@ -227,6 +251,9 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     const moderators = cellInfo.enabled
       ? (await client.getModerators(cellInfo.cell_id)).map(encodeHashToBase64)
       : [];
+    const writers = cellInfo.enabled
+      ? (await client.getWriters(cellInfo.cell_id)).map(encodeHashToBase64)
+      : [];
 
     // Generate a public invite code
     // If the conversation is Private, this is undefined
@@ -249,6 +276,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
       config,
       publicInviteCode,
       moderators,
+      writers,
 
       // persisted fields
       unread: get(unread)[key] || false,
@@ -266,6 +294,8 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     updateConfig,
     grantModerator,
     revokeModerator,
+    grantWriter,
+    revokeWriter,
     updateUnread,
     makePrivateInviteCode,
     getBucket,
@@ -279,6 +309,8 @@ export interface CellConversationStore extends GenericValueStore<ConversationExt
   updateConfig: (val: Config) => Promise<void>;
   grantModerator: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   revokeModerator: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
+  grantWriter: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
+  revokeWriter: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   updateUnread: (val: boolean) => Promise<void>;
   makePrivateInviteCode: (a: AgentPubKeyB64, title: string) => Promise<string>;
   getBucket: (timestamp: number) => number;
@@ -300,6 +332,9 @@ export function deriveCellConversationStore(
       conversationStore.grantModerator(key, agentPubKeyB64),
     revokeModerator: (agentPubKeyB64: AgentPubKeyB64) =>
       conversationStore.revokeModerator(key, agentPubKeyB64),
+    grantWriter: (agentPubKeyB64: AgentPubKeyB64) => conversationStore.grantWriter(key, agentPubKeyB64),
+    revokeWriter: (agentPubKeyB64: AgentPubKeyB64) =>
+      conversationStore.revokeWriter(key, agentPubKeyB64),
     updateUnread: (val: boolean) => conversationStore.updateUnread(key, val),
     makePrivateInviteCode: (a: AgentPubKeyB64, title: string) =>
       conversationStore.makePrivateInviteCode(key, a, title),

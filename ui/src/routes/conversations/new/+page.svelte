@@ -17,6 +17,7 @@
   let title = "";
   let imageUrl = "";
   let pendingCreate = false;
+  let readOnly = false;
 
   async function createConversation(privacy: Privacy) {
     pendingCreate = true;
@@ -27,7 +28,7 @@
           image: imageUrl,
         },
         privacy,
-        mode: ConversationMode.Unmoderated,
+        mode: readOnly ? ConversationMode.ModeratedReadOnly : ConversationMode.Unmoderated,
       });
       await goto(`/conversations/${cellIdB64}`);
     } catch (e) {
@@ -66,6 +67,11 @@
     minlength={MIN_TITLE_LENGTH}
   />
 </div>
+
+<label class="mt-6 flex min-w-[66%] items-center gap-2">
+  <input type="checkbox" class="checkbox" bind:checked={readOnly} />
+  <span>{$t("common.only_writers_can_post")}</span>
+</label>
 
 <div class="my-8">
   <Button

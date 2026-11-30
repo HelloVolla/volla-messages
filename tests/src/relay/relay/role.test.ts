@@ -31,8 +31,8 @@ async function createConversationCell(
       properties: {
         created,
         privacy: "Public",
-        mode,
         progenitor: encodeHashToBase64(progenitor),
+        ...(mode === "Unmoderated" ? {} : { mode }),
       },
     },
   });
@@ -403,6 +403,39 @@ test('a Writer can post in a read-only conversation', async () => {
     await dhtSync([alice, bob], aliceConversation.cell_id[0]);
 
     await createMessage(bobConversation);
+  });
+});
+
+test('a Writer can edit their own message in a read-only conversation', async () => {
+  await runScenario(async scenario => {
+    const [alice, bob] = await scenario.addPlayersWithApps([appSource, appSource]);
+    await scenario.shareAllAgents();
+    const networkSeed = uuidv4();
+    const created = Date.now();
+    const aliceConversation = await createConversationCell(
+      alice, networkSeed, alice.agentPubKey, created, "ModeratedReadOnly",
+    );
+    const bobConversation = await createConversationCell(
+      bob, networkSeed, alice.agentPubKey, created, "ModeratedReadOnly",
+    );
+
+    await aliceConversation.callZome({
+      zome_name: "relay",
+      fn_name: "grant_writer_role",
+      payload: bob.agentPubKey,
+    });
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+
+    const message: Record = await createMessage(bobConversation);
+    await bobConversation.callZome({
+      zome_name: "relay",
+      fn_name: "update_message",
+      payload: {
+        original_message_hash: message.signed_action.hashed.hash,
+        previous_message_hash: message.signed_action.hashed.hash,
+        updated_message: { content: "Edited", bucket: 0, images: [], message_type: "User" },
+      },
+    });
   });
 });
 
