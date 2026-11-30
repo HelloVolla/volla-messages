@@ -154,7 +154,12 @@
 
   const closeConversation = async () => {
     closing = true;
-    await conversation.closeConversation();
+    try {
+      await conversation.closeConversation();
+    } catch (e) {
+      console.error("Failed to close conversation", e);
+      toast.error($t("common.error_closing_conversation"));
+    }
     closing = false;
     showCloseDialog = false;
   };
@@ -382,7 +387,7 @@
       {/if}
     </ul>
 
-    {#if iAmProgenitor && !$conversation.closed}
+    {#if iAmProgenitor && $conversation.closedAt === undefined}
       <button
         class="text-secondary-300 my-4 self-center text-xs underline"
         on:click={() => (showCloseDialog = true)}

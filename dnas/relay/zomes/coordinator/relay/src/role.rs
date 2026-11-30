@@ -245,6 +245,11 @@ pub fn add_member(agent: AgentPubKey) -> ExternResult<()> {
     if find_membership(&agent)?.is_some() {
         return Ok(());
     }
+    if is_closed(())? {
+        return Err(wasm_error!(WasmErrorInner::Guest(
+            "This conversation is closed".to_string()
+        )));
+    }
     if find_ban(&agent)?.is_some() {
         return Err(wasm_error!(WasmErrorInner::Guest(
             "This agent is banned from the conversation".to_string()
@@ -402,7 +407,19 @@ pub fn get_banned(_: ()) -> ExternResult<Vec<AgentPubKey>> {
 
 #[hdk_extern]
 pub fn is_closed(_: ()) -> ExternResult<bool> {
-    Ok(!live_anchored_entries(CLOSED_ANCHOR, LinkTypes::AllClosed)?.is_empty())
+    Ok(get_closed_at(())?.is_some())
+}
+
+#[hdk_extern]
+pub fn get_closed_at(_: ()) -> ExternResult<Option<Timestamp>> {
+    let mut closed_at: Option<Timestamp> = None;
+    for (hash, _) in live_anchored_entries(CLOSED_ANCHOR, LinkTypes::AllClosed)? {
+        if let Some(record) = get(hash, GetOptions::local())? {
+            let timestamp = record.action().timestamp();
+            closed_at = Some(closed_at.map_or(timestamp, |earliest| earliest.min(timestamp)));
+        }
+    }
+    Ok(closed_at)
 }
 
 #[hdk_extern]

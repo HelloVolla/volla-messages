@@ -227,12 +227,14 @@ export function createConversationStore(client: RelayClient): ConversationStore 
   }
 
   async function closeConversation(key: CellIdB64): Promise<void> {
-    await client.closeConversation(decodeCellIdFromBase64(key));
+    const cellId = decodeCellIdFromBase64(key);
+    await client.closeConversation(cellId);
+    const closedAt = (await client.getClosedAt(cellId)) ?? undefined;
     conversations.update((c) => ({
       ...c,
       [key]: {
         ...c[key],
-        closed: true,
+        closedAt,
       },
     }));
   }
@@ -333,7 +335,9 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     const banned = cellInfo.enabled
       ? (await client.getBanned(cellInfo.cell_id)).map(encodeHashToBase64)
       : [];
-    const closed = cellInfo.enabled ? await client.isClosed(cellInfo.cell_id) : false;
+    const closedAt = cellInfo.enabled
+      ? ((await client.getClosedAt(cellInfo.cell_id)) ?? undefined)
+      : undefined;
 
     // Generate a public invite code
     // If the conversation is Private, this is undefined
@@ -360,7 +364,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
       members,
       removedMembers,
       banned,
-      closed,
+      closedAt,
 
       // persisted fields
       unread: get(unread)[key] || false,

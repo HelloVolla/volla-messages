@@ -139,16 +139,22 @@ What holds, and where:
   proof, so a banned person can return with a new key. The ban dialog says
   so.
 
-## #219 Delete a group: Close (partial enforcement)
+## Closing a conversation
 
-Close creates a permanent Closed marker, Owner-only. The coordinator refuses
-create_message and create_membership once it sees one locally.
+Only the owner can close a conversation, and a Closed marker cannot be
+deleted. Once an agent sees it, their coordinator refuses new messages, new
+members, re-adds and invitations.
 
-Same limitation as #218: this is enforced in the coordinator zome function,
-not in validate_create_message/validate_create_membership. A deterministic
-validator check would need to prove a Closed marker exists without get_links,
-which has no sound answer here (same reasoning as membership and ban). A
-network-isolated malicious author's own node could still create and gossip
-a message or membership after close; honest validators would propagate it
-since they can't reject it deterministically. History stays visible to
-current members either way, since Close only gates new writes.
+Validation cannot see the marker when it checks a message, for the same
+reason it cannot see a revocation. Honest clients therefore apply the close
+when they render: `get_closed_at` returns when the conversation was closed,
+and the UI hides messages written after that time. History from before the
+close stays visible.
+
+### Known limit: closing does not survive a DNA migration
+
+The marker lives in the conversation's DHT. A conversation rebuilt on a new
+DNA starts open. 1.x has no Closed marker, so this cannot happen in the 2.0
+migration; a later migration should carry the marker over in the export and
+have the owner re-create it, and until then keep the rebuilt conversation
+read-only in the UI.

@@ -582,11 +582,11 @@ export class RelayClient {
     });
   }
 
-  public async isClosed(cellId: CellId): Promise<boolean> {
+  public async getClosedAt(cellId: CellId): Promise<number | null> {
     return this.client.callZome({
       cell_id: cellId,
       zome_name: ZOME_NAME,
-      fn_name: "is_closed",
+      fn_name: "get_closed_at",
       payload: null,
     });
   }
