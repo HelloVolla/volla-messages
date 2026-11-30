@@ -7,6 +7,7 @@
   import { t } from "$translations";
   import { Privacy } from "$lib/types";
   import { goto } from "$app/navigation";
+  import toast from "svelte-french-toast";
   import ButtonsCopyShareInline from "$lib/ButtonsCopyShareInline.svelte";
   import TitleInput from "./TitleInput.svelte";
   import ButtonIconBare from "$lib/ButtonIconBare.svelte";
@@ -133,12 +134,26 @@
   };
 
   const toggleModerator = async (agentPubKeyB64: AgentPubKeyB64) => {
-    if ($conversation.moderators.includes(agentPubKeyB64)) {
-      await conversation.revokeModerator(agentPubKeyB64);
-      await messages.sendModeratorNotice("moderator_revoked", agentPubKeyB64);
-    } else {
-      await conversation.grantModerator(agentPubKeyB64);
-      await messages.sendModeratorNotice("moderator_granted", agentPubKeyB64);
+    const revoking = $conversation.moderators.includes(agentPubKeyB64);
+    try {
+      if (revoking) {
+        await conversation.revokeModerator(agentPubKeyB64);
+      } else {
+        await conversation.grantModerator(agentPubKeyB64);
+      }
+    } catch (e) {
+      console.error("Failed to change moderator role", e);
+      toast.error($t("common.error_updating_moderator"));
+      return;
+    }
+    try {
+      await messages.sendModeratorNotice(
+        revoking ? "moderator_revoked" : "moderator_granted",
+        agentPubKeyB64,
+      );
+    } catch (e) {
+      console.error("Failed to send moderator notice", e);
+      toast.error($t("common.error_moderator_notice"));
     }
   };
 </script>
