@@ -37,60 +37,38 @@ pub fn validate_create_message(
     Ok(ValidateCallbackResult::Valid)
 }
 pub fn validate_update_message(
-    _action: TypedAction<UpdateData>,
+    action: TypedAction<UpdateData>,
+    original_action: TypedAction<EntryCreationData>,
     _message: Message,
 ) -> ExternResult<ValidateCallbackResult> {
+    if action.author() != original_action.author() {
+        return Ok(ValidateCallbackResult::Invalid(
+            "only the author of a message may edit it".to_string(),
+        ));
+    }
     Ok(ValidateCallbackResult::Valid)
 }
 pub fn validate_delete_message(
-    _action: TypedAction<DeleteData>,
-    _original_action: TypedAction<EntryCreationData>,
+    action: TypedAction<DeleteData>,
+    original_action: TypedAction<EntryCreationData>,
     _original_message: Message,
 ) -> ExternResult<ValidateCallbackResult> {
-    Ok(ValidateCallbackResult::Valid)
+    if action.author() == original_action.author() {
+        return Ok(ValidateCallbackResult::Valid);
+    }
+    crate::require_owner_or_moderator_for_delete(&action)
 }
 pub fn validate_create_link_message_updates(
-    _action: TypedAction<CreateLinkData>,
+    action: TypedAction<CreateLinkData>,
     base_address: AnyLinkableHash,
     target_address: AnyLinkableHash,
     _tag: LinkTag,
 ) -> ExternResult<ValidateCallbackResult> {
-    let action_hash = base_address
-        .into_action_hash()
-        .ok_or(
-            wasm_error!(
-                WasmErrorInner::Guest("No action hash associated with link".to_string())
-            ),
-        )?;
-    let record = must_get_valid_record(action_hash)?;
-    let _message: crate::Message = record
-        .entry()
-        .to_app_option()
-        .map_err(|e| wasm_error!(e))?
-        .ok_or(
-            wasm_error!(
-                WasmErrorInner::Guest("Linked action must reference an entry"
-                .to_string())
-            ),
-        )?;
-    let action_hash = target_address
-        .into_action_hash()
-        .ok_or(
-            wasm_error!(
-                WasmErrorInner::Guest("No action hash associated with link".to_string())
-            ),
-        )?;
-    let record = must_get_valid_record(action_hash)?;
-    let _message: crate::Message = record
-        .entry()
-        .to_app_option()
-        .map_err(|e| wasm_error!(e))?
-        .ok_or(
-            wasm_error!(
-                WasmErrorInner::Guest("Linked action must reference an entry"
-                .to_string())
-            ),
-        )?;
+    if !is_message_by(base_address, action.author())? || !is_message_by(target_address, action.author())? {
+        return Ok(ValidateCallbackResult::Invalid(
+            "a message revision may only be linked by the author of both messages".to_string(),
+        ));
+    }
     Ok(ValidateCallbackResult::Valid)
 }
 pub fn validate_delete_link_message_updates(
@@ -107,38 +85,55 @@ pub fn validate_delete_link_message_updates(
     )
 }
 pub fn validate_create_link_all_messages(
-    _action: TypedAction<CreateLinkData>,
+    action: TypedAction<CreateLinkData>,
     _base_address: AnyLinkableHash,
     target_address: AnyLinkableHash,
     _tag: LinkTag,
 ) -> ExternResult<ValidateCallbackResult> {
-    // Check the entry type for the given action hash
-    let action_hash = target_address
-        .into_action_hash()
-        .ok_or(
-            wasm_error!(
-                WasmErrorInner::Guest("No action hash associated with link".to_string())
-            ),
-        )?;
-    let record = must_get_valid_record(action_hash)?;
-    let _message: crate::Message = record
-        .entry()
-        .to_app_option()
-        .map_err(|e| wasm_error!(e))?
-        .ok_or(
-            wasm_error!(
-                WasmErrorInner::Guest("Linked action must reference an entry"
-                .to_string())
-            ),
-        )?;
+    if !is_message_by(target_address, action.author())? {
+        return Ok(ValidateCallbackResult::Invalid(
+            "a message may only be indexed by its author".to_string(),
+        ));
+    }
     Ok(ValidateCallbackResult::Valid)
 }
 pub fn validate_delete_link_all_messages(
-    _action: TypedAction<DeleteLinkData>,
-    _original_action: TypedAction<CreateLinkData>,
+    action: TypedAction<DeleteLinkData>,
+    original_action: TypedAction<CreateLinkData>,
     _base: AnyLinkableHash,
-    _target: AnyLinkableHash,
+    target: AnyLinkableHash,
     _tag: LinkTag,
 ) -> ExternResult<ValidateCallbackResult> {
+    if action.author() == original_action.author() {
+        return Ok(ValidateCallbackResult::Valid);
+    }
+    if !directly_follows_delete_of(&action, &target)? {
+        return Ok(ValidateCallbackResult::Invalid(
+            "only the author of a message, or whoever just deleted it, may remove it from the index"
+                .to_string(),
+        ));
+    }
     Ok(ValidateCallbackResult::Valid)
+}
+
+fn is_message_by(address: AnyLinkableHash, author: &AgentPubKey) -> ExternResult<bool> {
+    let Some(action_hash) = address.into_action_hash() else {
+        return Ok(false);
+    };
+    let record = must_get_valid_record(action_hash)?;
+    Ok(record.action().author() == author
+        && matches!(crate::typed_entry(&record)?, Some(crate::EntryTypes::Message(_))))
+}
+
+fn directly_follows_delete_of(
+    action: &TypedAction<DeleteLinkData>,
+    target: &AnyLinkableHash,
+) -> ExternResult<bool> {
+    let Some(prev_action) = action.prev_action().cloned() else {
+        return Ok(false);
+    };
+    Ok(matches!(
+        &must_get_valid_record(prev_action)?.action().data,
+        ActionData::Delete(delete) if &AnyLinkableHash::from(delete.deletes_address.clone()) == target
+    ))
 }

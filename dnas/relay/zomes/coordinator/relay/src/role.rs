@@ -89,3 +89,16 @@ pub fn revoke_moderator_role(agent: AgentPubKey) -> ExternResult<()> {
     }
     Ok(())
 }
+
+pub fn delete_as_authority(target: ActionHash) -> ExternResult<ActionHash> {
+    let me = agent_info()?.agent_initial_pubkey;
+    if progenitor()?.is_some_and(|owner| owner != me) {
+        if let Some(role_evidence) = find_role_grant(&me)? {
+            create_entry(&EntryTypes::RoleEvidenceEntry(RoleEvidenceEntry {
+                role_evidence,
+                target: target.clone(),
+            }))?;
+        }
+    }
+    delete_entry(target)
+}

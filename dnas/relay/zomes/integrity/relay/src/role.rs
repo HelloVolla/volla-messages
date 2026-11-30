@@ -146,3 +146,60 @@ pub fn require_owner_or_moderator(
     }
     Ok(ValidateCallbackResult::Valid)
 }
+
+#[derive(Clone, PartialEq)]
+#[hdk_entry_helper]
+pub struct RoleEvidenceEntry {
+    pub role_evidence: ActionHash,
+    pub target: ActionHash,
+}
+
+pub fn validate_create_role_evidence_entry(
+    action: TypedAction<EntryCreationData>,
+    role_evidence_entry: RoleEvidenceEntry,
+) -> ExternResult<ValidateCallbackResult> {
+    require_owner_or_moderator(action.author(), Some(role_evidence_entry.role_evidence))
+}
+
+pub fn validate_update_role_evidence_entry(
+    _action: TypedAction<UpdateData>,
+    _role_evidence_entry: RoleEvidenceEntry,
+    _original_action: TypedAction<EntryCreationData>,
+    _original_role_evidence_entry: RoleEvidenceEntry,
+) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(
+        "RoleEvidenceEntry entries cannot be updated".to_string(),
+    ))
+}
+
+pub fn validate_delete_role_evidence_entry(
+    _action: TypedAction<DeleteData>,
+    _original_action: TypedAction<EntryCreationData>,
+    _original_role_evidence_entry: RoleEvidenceEntry,
+) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(
+        "RoleEvidenceEntry entries cannot be deleted".to_string(),
+    ))
+}
+
+pub fn require_owner_or_moderator_for_delete(
+    action: &TypedAction<DeleteData>,
+) -> ExternResult<ValidateCallbackResult> {
+    if is_owner(action.author())? {
+        return Ok(ValidateCallbackResult::Valid);
+    }
+    let Some(prev_action) = action.prev_action().cloned() else {
+        return Ok(ValidateCallbackResult::Invalid(
+            "Delete action has no previous action".to_string(),
+        ));
+    };
+    match typed_entry(&must_get_valid_record(prev_action)?)? {
+        Some(EntryTypes::RoleEvidenceEntry(evidence)) if evidence.target == action.data.deletes_address => {
+            Ok(ValidateCallbackResult::Valid)
+        }
+        _ => Ok(ValidateCallbackResult::Invalid(
+            "a non-owner delete must directly follow a RoleEvidenceEntry for the deleted action"
+                .to_string(),
+        )),
+    }
+}
