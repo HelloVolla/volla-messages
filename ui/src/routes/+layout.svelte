@@ -234,7 +234,7 @@
     const now = Date.now();
     const backgroundDurationMs = now - lastBackgroundTime;
     const backgroundDurationMin = Math.round(backgroundDurationMs / 1000 / 60);
-    const isLikelyDoze = backgroundDurationMs > 10 * 60 * 1000;
+    const isLikelyDoze = lastBackgroundTime > 0 && backgroundDurationMs > 10 * 60 * 1000;
 
     if (isLikelyDoze) {
       console.log(
