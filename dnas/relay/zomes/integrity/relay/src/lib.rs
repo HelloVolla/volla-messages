@@ -28,6 +28,7 @@ pub enum EntryTypes {
     MigrationInfoPrivate(MigrationInfo),
     MigrationInfoPublic(MigrationInfo),
     RoleGrant(RoleGrant),
+    Membership(Membership),
     RoleEvidenceEntry(RoleEvidenceEntry),
 }
 
@@ -42,6 +43,7 @@ pub enum LinkTypes {
     AllContacts,
     AgentToMigrationInfo,
     AllRoleGrants,
+    AllMemberships,
 }
 
 #[derive(Serialize, Deserialize, Debug, SerializedBytes, Clone)]
@@ -171,6 +173,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         validate_create_migration_info(action, info)
                     }
                     EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
+                    EntryTypes::Membership(membership) => validate_create_membership(action, membership),
                     EntryTypes::RoleEvidenceEntry(role_evidence_entry) => validate_create_role_evidence_entry(action, role_evidence_entry),
                 }
             }
@@ -187,6 +190,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         validate_update_migration_info()
                     }
                     EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
+                    EntryTypes::Membership(_) => Ok(ValidateCallbackResult::Invalid(
+                        "Membership entries cannot be updated".to_string(),
+                    )),
                     EntryTypes::RoleEvidenceEntry(role_evidence_entry) => validate_create_role_evidence_entry(action, role_evidence_entry),
                 }
             }
@@ -249,6 +255,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                             original_role_grant,
                         )
                     }
+                    EntryTypes::Membership(_) => Ok(ValidateCallbackResult::Invalid(
+                        "Membership entries cannot be updated".to_string(),
+                    )),
                     EntryTypes::RoleEvidenceEntry(role_evidence_entry) => {
                         let original_app_entry = must_get_valid_record(original_action_hash)?;
                         let original_role_evidence_entry = match RoleEvidenceEntry::try_from(original_app_entry) {
@@ -331,6 +340,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                 EntryTypes::RoleGrant(original_role_grant) => {
                     validate_delete_role_grant(action, original_action, original_role_grant)
                 }
+                EntryTypes::Membership(original_membership) => {
+                    validate_delete_membership(action, original_action, original_membership)
+                }
                 EntryTypes::RoleEvidenceEntry(original_role_evidence_entry) => {
                     validate_delete_role_evidence_entry(action, original_action, original_role_evidence_entry)
                 }
@@ -369,6 +381,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                 ),
                 LinkTypes::AllRoleGrants => {
                     validate_create_link_all_role_grants(action, base_address, target_address, tag)
+                }
+                LinkTypes::AllMemberships => {
+                    validate_create_link_all_memberships(action, base_address, target_address, tag)
                 }
             }
         }
@@ -433,6 +448,13 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     target_address,
                     tag,
                 ),
+                LinkTypes::AllMemberships => validate_delete_link_all_memberships(
+                    action,
+                    original_action,
+                    base_address,
+                    target_address,
+                    tag,
+                ),
             }
         }
         FlatOp::CreateRecord(store_record) => match store_record {
@@ -449,6 +471,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         validate_create_migration_info(action, info)
                     }
                     EntryTypes::RoleGrant(role_grant) => validate_create_role_grant(action, role_grant),
+                    EntryTypes::Membership(membership) => validate_create_membership(action, membership),
                     EntryTypes::RoleEvidenceEntry(role_evidence_entry) => validate_create_role_evidence_entry(action, role_evidence_entry),
                 }
             }
@@ -568,6 +591,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                             Ok(result)
                         }
                     }
+                    EntryTypes::Membership(_) => Ok(ValidateCallbackResult::Invalid(
+                        "Membership entries cannot be updated".to_string(),
+                    )),
                     EntryTypes::RoleEvidenceEntry(role_evidence_entry) => {
                         let result = validate_create_role_evidence_entry(create_action, role_evidence_entry.clone())?;
                         if let ValidateCallbackResult::Valid = result {
@@ -661,6 +687,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::RoleGrant(original_role_grant) => {
                         validate_delete_role_grant(action, original_action, original_role_grant)
                     }
+                    EntryTypes::Membership(original_membership) => {
+                        validate_delete_membership(action, original_action, original_membership)
+                    }
                     EntryTypes::RoleEvidenceEntry(original_role_evidence_entry) => {
                         validate_delete_role_evidence_entry(action, original_action, original_role_evidence_entry)
                     }
@@ -707,6 +736,12 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         target_address,
                     ),
                     LinkTypes::AllRoleGrants => validate_create_link_all_role_grants(
+                        action,
+                        base_address,
+                        target_address,
+                        tag,
+                    ),
+                    LinkTypes::AllMemberships => validate_create_link_all_memberships(
                         action,
                         base_address,
                         target_address,
@@ -786,6 +821,13 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         validate_delete_link_agent_to_migration_info(action, create_link)
                     }
                     LinkTypes::AllRoleGrants => validate_delete_link_all_role_grants(
+                        action,
+                        create_link,
+                        base_address,
+                        target_address,
+                        tag,
+                    ),
+                    LinkTypes::AllMemberships => validate_delete_link_all_memberships(
                         action,
                         create_link,
                         base_address,

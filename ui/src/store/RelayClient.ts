@@ -481,6 +481,33 @@ export class RelayClient {
     });
   }
 
+  public async getMembers(cellId: CellId): Promise<AgentPubKey[]> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "get_members",
+      payload: null,
+    });
+  }
+
+  public async createMembership(cellId: CellId): Promise<void> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "create_membership",
+      payload: null,
+    });
+  }
+
+  public async removeMember(cellId: CellId, agent: AgentPubKey): Promise<void> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "remove_member",
+      payload: agent,
+    });
+  }
+
   public async revokeModeratorRole(cellId: CellId, agent: AgentPubKey): Promise<void> {
     return this.client.callZome({
       cell_id: cellId,
@@ -514,6 +541,17 @@ export class RelayClient {
       zome_name: ZOME_NAME,
       fn_name: "revoke_writer_role",
       payload: agent,
+    });
+  }
+
+  public async getRemovedMembers(
+    cellId: CellId,
+  ): Promise<{ agent: AgentPubKey; removed_at: number }[]> {
+    return this.client.callZome({
+      cell_id: cellId,
+      zome_name: ZOME_NAME,
+      fn_name: "get_removed_members",
+      payload: null,
     });
   }
 }

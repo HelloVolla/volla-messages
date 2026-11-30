@@ -162,6 +162,8 @@ export interface ConversationExtended {
   config?: Config; // undefined if we have not fetched the Config entry
   moderators: AgentPubKeyB64[];
   writers: AgentPubKeyB64[];
+  members: AgentPubKeyB64[];
+  removedMembers: { [agentPubKeyB64: AgentPubKeyB64]: number };
 
   // Locally persisted data
   unread: boolean;

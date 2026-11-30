@@ -3,6 +3,7 @@ import {
   decodeHashFromBase64,
   encodeHashToBase64,
   type AgentPubKeyB64,
+  type CellId,
   type ClonedCell,
 } from "@holochain/client";
 import {
@@ -37,6 +38,7 @@ export interface ConversationStore extends GenericKeyValueStore<ConversationExte
   revokeModerator: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   grantWriter: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   revokeWriter: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
+  removeMember: (key: CellIdB64, agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   enable: (key: CellIdB64) => Promise<void>;
   disable: (key: CellIdB64) => Promise<void>;
   updateUnread: (key: CellIdB64, val: boolean) => Promise<void>;
@@ -95,6 +97,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
   async function join(input: Invitation): Promise<CellIdB64> {
     const cellInfo = await client.joinConversation(input);
     await client.ensureMyProfileForConversation(cellInfo.cell_id);
+    await client.createMembership(cellInfo.cell_id);
 
     // joining the conversation so go to the network for the config
     const conversationExtended = await _makeConversationExtended(cellInfo, false);
@@ -193,6 +196,28 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     }));
   }
 
+  async function removeMember(key: CellIdB64, agentPubKeyB64: AgentPubKeyB64): Promise<void> {
+    await client.removeMember(decodeCellIdFromBase64(key), decodeHashFromBase64(agentPubKeyB64));
+    const removedMembers = await fetchRemovedMembers(decodeCellIdFromBase64(key));
+    conversations.update((c) => ({
+      ...c,
+      [key]: {
+        ...c[key],
+        members: c[key].members.filter((a) => a !== agentPubKeyB64),
+        moderators: c[key].moderators.filter((a) => a !== agentPubKeyB64),
+        writers: c[key].writers.filter((a) => a !== agentPubKeyB64),
+        removedMembers,
+      },
+    }));
+  }
+
+  async function fetchRemovedMembers(
+    cellId: CellId,
+  ): Promise<ConversationExtended["removedMembers"]> {
+    const removed = await client.getRemovedMembers(cellId);
+    return Object.fromEntries(removed.map((r) => [encodeHashToBase64(r.agent), r.removed_at]));
+  }
+
   async function updateUnread(key: CellIdB64, val: boolean): Promise<void> {
     unread.update((c) => ({
       ...c,
@@ -254,6 +279,10 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     const writers = cellInfo.enabled
       ? (await client.getWriters(cellInfo.cell_id)).map(encodeHashToBase64)
       : [];
+    const members = cellInfo.enabled
+      ? (await client.getMembers(cellInfo.cell_id)).map(encodeHashToBase64)
+      : [];
+    const removedMembers = cellInfo.enabled ? await fetchRemovedMembers(cellInfo.cell_id) : {};
 
     // Generate a public invite code
     // If the conversation is Private, this is undefined
@@ -277,6 +306,8 @@ export function createConversationStore(client: RelayClient): ConversationStore 
       publicInviteCode,
       moderators,
       writers,
+      members,
+      removedMembers,
 
       // persisted fields
       unread: get(unread)[key] || false,
@@ -296,6 +327,7 @@ export function createConversationStore(client: RelayClient): ConversationStore 
     revokeModerator,
     grantWriter,
     revokeWriter,
+    removeMember,
     updateUnread,
     makePrivateInviteCode,
     getBucket,
@@ -311,6 +343,7 @@ export interface CellConversationStore extends GenericValueStore<ConversationExt
   revokeModerator: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   grantWriter: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   revokeWriter: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
+  removeMember: (agentPubKeyB64: AgentPubKeyB64) => Promise<void>;
   updateUnread: (val: boolean) => Promise<void>;
   makePrivateInviteCode: (a: AgentPubKeyB64, title: string) => Promise<string>;
   getBucket: (timestamp: number) => number;
@@ -330,6 +363,8 @@ export function deriveCellConversationStore(
     updateConfig: (val: Config) => conversationStore.updateConfig(key, val),
     grantModerator: (agentPubKeyB64: AgentPubKeyB64) =>
       conversationStore.grantModerator(key, agentPubKeyB64),
+    removeMember: (agentPubKeyB64: AgentPubKeyB64) =>
+      conversationStore.removeMember(key, agentPubKeyB64),
     revokeModerator: (agentPubKeyB64: AgentPubKeyB64) =>
       conversationStore.revokeModerator(key, agentPubKeyB64),
     grantWriter: (agentPubKeyB64: AgentPubKeyB64) => conversationStore.grantWriter(key, agentPubKeyB64),

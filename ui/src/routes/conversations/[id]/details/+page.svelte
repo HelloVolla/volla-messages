@@ -148,6 +148,22 @@
     }
   };
 
+  const removeMember = async (agentPubKeyB64: AgentPubKeyB64) => {
+    try {
+      await conversation.removeMember(agentPubKeyB64);
+    } catch (e) {
+      console.error("Failed to remove member", e);
+      toast.error($t("common.error_removing_member"));
+      return;
+    }
+    try {
+      await messages.sendModeratorNotice("member_removed", agentPubKeyB64);
+    } catch (e) {
+      console.error("Failed to send removal notice", e);
+      toast.error($t("common.error_removal_notice"));
+    }
+  };
+
   const toggleModerator = async (agentPubKeyB64: AgentPubKeyB64) => {
     const revoking = $conversation.moderators.includes(agentPubKeyB64);
     try {
@@ -270,7 +286,7 @@
         </h3>
       {/if}
 
-      {#each $joined.list as [publicKeyB64] (publicKeyB64)}
+      {#each $joined.list.filter(([key]) => key === $conversation.dnaProperties.progenitor || $conversation.members.includes(key)) as [publicKeyB64] (publicKeyB64)}
         <MemberListItem cellIdB64={$page.params.id} agentPubKeyB64={publicKeyB64}>
           {#if iAmProgenitor && publicKeyB64 !== $conversation.dnaProperties.progenitor}
             <button
@@ -290,6 +306,14 @@
               {$conversation.writers.includes(publicKeyB64)
                 ? $t("common.remove_writer")
                 : $t("common.make_writer")}
+            </button>
+          {/if}
+          {#if (iAmProgenitor || (iAmModerator && !$conversation.moderators.includes(publicKeyB64))) && publicKeyB64 !== $conversation.dnaProperties.progenitor}
+            <button
+              class="text-secondary-300 ml-2 shrink-0 text-xs underline"
+              on:click={() => removeMember(publicKeyB64)}
+            >
+              {$t("common.remove_member")}
             </button>
           {/if}
         </MemberListItem>

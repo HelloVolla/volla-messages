@@ -1,8 +1,9 @@
 use hdi::prelude::*;
 
-use crate::{conversation_properties, EntryTypes};
+use crate::{conversation_properties, EntryTypes, UnitEntryTypes};
 
 pub const ROLES_ANCHOR: &str = "roles";
+pub const MEMBERS_ANCHOR: &str = "members";
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum ConversationRole {
@@ -79,6 +80,94 @@ pub fn validate_delete_link_all_role_grants(
 ) -> ExternResult<ValidateCallbackResult> {
     Ok(ValidateCallbackResult::Invalid(
         "AllRoleGrants links cannot be deleted".to_string(),
+    ))
+}
+
+#[derive(Clone, PartialEq)]
+#[hdk_entry_helper]
+pub struct Membership {
+    pub for_agent: AgentPubKey,
+    #[serde(default)]
+    pub issuer_evidence: Option<ActionHash>,
+}
+
+pub fn validate_create_membership(
+    action: TypedAction<EntryCreationData>,
+    membership: Membership,
+) -> ExternResult<ValidateCallbackResult> {
+    if action.author() != &membership.for_agent {
+        return require_owner_or_moderator(action.author(), membership.issuer_evidence);
+    }
+    let Some(prev_action) = action.prev_action() else {
+        return Ok(ValidateCallbackResult::Invalid(
+            "a Membership cannot be the first action of a chain".to_string(),
+        ));
+    };
+    if has_admitted_self_before(action.author(), prev_action)? {
+        return Ok(ValidateCallbackResult::Invalid(
+            "an agent can admit themselves only once; after removal only the owner or a Moderator can add them back"
+                .to_string(),
+        ));
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+fn has_admitted_self_before(author: &AgentPubKey, chain_top: &ActionHash) -> ExternResult<bool> {
+    let membership_type = ScopedEntryDefIndex::try_from(UnitEntryTypes::Membership)?;
+    let activity = must_get_agent_activity(
+        author.clone(),
+        ChainFilter::new(chain_top.clone()).include_cached_entries(),
+    )?;
+    for item in activity {
+        let action = item.action.hashed.content;
+        let (Some(EntryType::App(def)), Some(entry_hash)) = (action.entry_type(), action.entry_hash()) else {
+            continue;
+        };
+        if def.zome_index != membership_type.zome_index || def.entry_index != membership_type.zome_type {
+            continue;
+        }
+        let entry = match item.cached_entry {
+            Some(entry) => entry,
+            None => must_get_entry(entry_hash.clone())?.content,
+        };
+        if Membership::try_from(entry).is_ok_and(|membership| &membership.for_agent == author) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub fn validate_delete_membership(
+    action: TypedAction<DeleteData>,
+    _original_action: TypedAction<EntryCreationData>,
+    original_membership: Membership,
+) -> ExternResult<ValidateCallbackResult> {
+    if action.author() == &original_membership.for_agent {
+        return Ok(ValidateCallbackResult::Valid);
+    }
+    require_owner_or_moderator_for_delete(&action)
+}
+
+pub fn validate_create_link_all_memberships(
+    action: TypedAction<CreateLinkData>,
+    base_address: AnyLinkableHash,
+    target_address: AnyLinkableHash,
+    _tag: LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    validate_create_anchor_link(&action, MEMBERS_ANCHOR, base_address, target_address, |entry| {
+        matches!(entry, EntryTypes::Membership(_))
+    })
+}
+
+pub fn validate_delete_link_all_memberships(
+    _action: TypedAction<DeleteLinkData>,
+    _original_action: TypedAction<CreateLinkData>,
+    _base: AnyLinkableHash,
+    _target: AnyLinkableHash,
+    _tag: LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(
+        "AllMemberships links cannot be deleted".to_string(),
     ))
 }
 
@@ -180,6 +269,39 @@ pub fn require_owner_moderator_or_writer(
         Ok(_) => ValidateCallbackResult::Valid,
         Err(reason) => ValidateCallbackResult::Invalid(reason),
     })
+}
+
+pub fn require_membership(
+    author: &AgentPubKey,
+    evidence: Option<ActionHash>,
+    read_only: bool,
+) -> ExternResult<ValidateCallbackResult> {
+    if read_only {
+        return require_owner_moderator_or_writer(author, evidence);
+    }
+    if is_owner(author)? {
+        return Ok(ValidateCallbackResult::Valid);
+    }
+    let Some(evidence_hash) = evidence else {
+        return Ok(ValidateCallbackResult::Invalid(
+            "author is not a member of this conversation".to_string(),
+        ));
+    };
+    let member = match typed_entry(&must_get_valid_record(evidence_hash)?)? {
+        Some(EntryTypes::Membership(membership)) => membership.for_agent,
+        Some(EntryTypes::RoleGrant(grant)) => grant.for_agent,
+        _ => {
+            return Ok(ValidateCallbackResult::Invalid(
+                "membership evidence must reference a Membership or RoleGrant entry".to_string(),
+            ));
+        }
+    };
+    if &member != author {
+        return Ok(ValidateCallbackResult::Invalid(
+            "membership evidence is for a different agent".to_string(),
+        ));
+    }
+    Ok(ValidateCallbackResult::Valid)
 }
 
 #[derive(Clone, PartialEq)]

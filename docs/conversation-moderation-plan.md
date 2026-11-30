@@ -83,3 +83,38 @@ read-only conversation they cannot post until then. Carrying them over
 would mean the owner re-issuing grants from a snapshot in the migration
 export; the generic `MigrationInfo` entry can carry that snapshot without
 another DNA change.
+
+## Membership and removal
+
+Every non-owner message cites the author's `Membership` (or, in read-only
+conversations, their Moderator or Writer grant).
+
+- **Joining.** An agent may admit themselves once. `validate_create_membership`
+  walks the author's own chain from the action's `prev_action` with
+  `must_get_agent_activity` and rejects a second self-issued Membership.
+  The walk is deterministic because it is anchored on the author's own
+  chain. Membership creation happens once per agent, so the cost is paid
+  once.
+- **Migrated members.** The 2.0 migration rejoins conversations without
+  creating a Membership. `create_message` creates it on the first post, so
+  no single call site has to remember.
+- **Removal.** The owner or a Moderator deletes the Membership and any role
+  grants. The removed agent cannot admit themselves again with the same key;
+  the coordinator reports "You were removed from this conversation".
+- **Adding back.** The owner or a Moderator can issue a Membership for
+  another agent (`add_member`), citing their own grant in
+  `issuer_evidence`.
+
+### Readers enforce removal
+
+Validation still accepts a message that cites a Membership deleted later
+(see the known limit above). Honest clients therefore apply removal when
+they render: `get_removed_members` returns each currently removed agent with
+the time of their removal, and the UI hides their messages written at or
+after that time, in the conversation and in its preview. A modified client
+can still publish such messages, but no stock client shows them.
+
+A removed agent controls the timestamps on their own chain and can backdate
+a message to before their removal. Holochain requires timestamps to
+increase along a chain, so a message can only be backdated to after the
+agent's last action, and it then appears before the removal in the history.

@@ -6,6 +6,7 @@
   import Header from "$lib/Header.svelte";
   import { t } from "$translations";
   import { ConversationMode, Privacy, type LocalFile } from "$lib/types";
+  import { isWrittenAfterRemoval } from "$lib/utils";
   import ConversationMessageInput from "./ConversationMessageInput.svelte";
   import ConversationEmpty from "./ConversationEmpty.svelte";
   import ConversationMessages from "./ConversationMessages.svelte";
@@ -317,7 +318,7 @@ async function loadMoreMessages() {
           bind:this={conversationMessagesRef}
           loadingTop={loadingMessagesOld}
           cellIdB64={$page.params.id}
-          messages={$messages.list}
+          messages={$messages.list.filter(([, m]) => !isWrittenAfterRemoval($conversation, m))}
           recipientPubKeyB64s={$joined.list
             .map(([k]) => k)
             .filter((k) => k !== myPubKeyB64)}
