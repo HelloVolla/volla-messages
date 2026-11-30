@@ -455,8 +455,8 @@
         await relayClient
           .endAbandonedConference(abandonedRoomId, relayClient.decodeCellId(cellIdB64))
           .then((ended) => {
-            roomId = null;
             if (!ended) return;
+            roomId = null;
             console.log(`[Conference] ended abandoned call ${abandonedRoomId}`);
             logAbandonedCallEnded(cellIdB64, abandonedRoomId);
           })
