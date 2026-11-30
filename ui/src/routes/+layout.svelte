@@ -10,7 +10,13 @@
   import { initLightDarkModeSwitcher } from "$lib/utils";
   import { RelayClient } from "$store/RelayClient";
   import AppLanding from "$lib/AppLanding.svelte";
-  import { MIN_FIRST_NAME_LENGTH, ROLE_NAME, ZOME_NAME } from "$config";
+  import {
+    MIN_FIRST_NAME_LENGTH,
+    PING_ATTEMPTS,
+    PING_RETRY_DELAY_MS,
+    ROLE_NAME,
+    ZOME_NAME,
+  } from "$config";
   import Button from "$lib/Button.svelte";
   import SvgIcon from "$lib/SvgIcon.svelte";
   import ProfileSetupName from "./ProfileSetupName.svelte";
@@ -247,17 +253,26 @@
       // This should be the first zome call after the client connects,
       // as subsequent zome calls will be much faster and can use the default timeout.
       console.log("Awaiting relay cell launch");
-      await client.callZome(
-        {
-          role_name: ROLE_NAME,
-          zome_name: ZOME_NAME,
-          fn_name: "ping",
-          payload: null,
-        },
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await client.callZome(
+            {
+              role_name: ROLE_NAME,
+              zome_name: ZOME_NAME,
+              fn_name: "ping",
+              payload: null,
+            },
 
-        // 5m timeout
-        5 * 60 * 1000,
-      );
+            // 5m timeout
+            5 * 60 * 1000,
+          );
+          break;
+        } catch (e) {
+          if (attempt >= PING_ATTEMPTS) throw e;
+          console.warn(`Relay cell ping failed (attempt ${attempt}), retrying`, e);
+          await new Promise((resolve) => setTimeout(resolve, PING_RETRY_DELAY_MS));
+        }
+      }
       const appInfo = await client.appInfo();
       if (appInfo === null) throw new Error("Failed to get appInfo");
       console.log("Relay cell ready. App Info is ", appInfo);
