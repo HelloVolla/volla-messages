@@ -1,0 +1,148 @@
+use hdi::prelude::*;
+
+use crate::{conversation_properties, EntryTypes};
+
+pub const ROLES_ANCHOR: &str = "roles";
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum ConversationRole {
+    Owner,
+    Moderator,
+    Member,
+}
+
+#[derive(Clone, PartialEq)]
+#[hdk_entry_helper]
+pub struct RoleGrant {
+    pub for_agent: AgentPubKey,
+}
+
+pub fn validate_create_role_grant(
+    action: TypedAction<EntryCreationData>,
+    _role_grant: RoleGrant,
+) -> ExternResult<ValidateCallbackResult> {
+    require_owner(action.author())
+}
+
+pub fn validate_update_role_grant(
+    _action: TypedAction<UpdateData>,
+    _role_grant: RoleGrant,
+    _original_action: TypedAction<EntryCreationData>,
+    _original_role_grant: RoleGrant,
+) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(
+        "RoleGrant entries cannot be updated".to_string(),
+    ))
+}
+
+pub fn validate_delete_role_grant(
+    action: TypedAction<DeleteData>,
+    _original_action: TypedAction<EntryCreationData>,
+    _original_role_grant: RoleGrant,
+) -> ExternResult<ValidateCallbackResult> {
+    require_owner(action.author())
+}
+
+pub fn validate_create_link_all_role_grants(
+    action: TypedAction<CreateLinkData>,
+    base_address: AnyLinkableHash,
+    target_address: AnyLinkableHash,
+    _tag: LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    validate_create_anchor_link(&action, ROLES_ANCHOR, base_address, target_address, |entry| {
+        matches!(entry, EntryTypes::RoleGrant(_))
+    })
+}
+
+pub fn validate_delete_link_all_role_grants(
+    _action: TypedAction<DeleteLinkData>,
+    _original_action: TypedAction<CreateLinkData>,
+    _base: AnyLinkableHash,
+    _target: AnyLinkableHash,
+    _tag: LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(
+        "AllRoleGrants links cannot be deleted".to_string(),
+    ))
+}
+
+pub fn validate_create_anchor_link(
+    action: &TypedAction<CreateLinkData>,
+    anchor: &str,
+    base_address: AnyLinkableHash,
+    target_address: AnyLinkableHash,
+    is_expected_entry: fn(&EntryTypes) -> bool,
+) -> ExternResult<ValidateCallbackResult> {
+    if base_address.into_entry_hash() != Some(Path::from(anchor).path_entry_hash()?) {
+        return Ok(ValidateCallbackResult::Invalid(format!(
+            "link must be based on the {anchor} anchor"
+        )));
+    }
+    let Some(target_hash) = target_address.into_action_hash() else {
+        return Ok(ValidateCallbackResult::Invalid(
+            "link target must be an action hash".to_string(),
+        ));
+    };
+    let target = must_get_valid_record(target_hash)?;
+    if !typed_entry(&target)?.as_ref().is_some_and(is_expected_entry) {
+        return Ok(ValidateCallbackResult::Invalid(format!(
+            "link from the {anchor} anchor targets the wrong entry type"
+        )));
+    }
+    if target.action().author() != action.author() {
+        return Ok(ValidateCallbackResult::Invalid(format!(
+            "only the author of an entry may link it from the {anchor} anchor"
+        )));
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+pub fn typed_entry(record: &Record) -> ExternResult<Option<EntryTypes>> {
+    let Some(EntryType::App(app_entry_type)) = record.action().entry_type() else {
+        return Ok(None);
+    };
+    let Some(entry) = record.entry().as_option() else {
+        return Ok(None);
+    };
+    EntryTypes::deserialize_from_type(app_entry_type.zome_index, app_entry_type.entry_index, entry)
+}
+
+fn is_owner(agent: &AgentPubKey) -> ExternResult<bool> {
+    Ok(conversation_properties()?.is_none_or(|props| &props.progenitor == agent))
+}
+
+fn require_owner(agent: &AgentPubKey) -> ExternResult<ValidateCallbackResult> {
+    if is_owner(agent)? {
+        Ok(ValidateCallbackResult::Valid)
+    } else {
+        Ok(ValidateCallbackResult::Invalid(
+            "Only the conversation owner may perform this action".to_string(),
+        ))
+    }
+}
+
+pub fn require_owner_or_moderator(
+    author: &AgentPubKey,
+    evidence: Option<ActionHash>,
+) -> ExternResult<ValidateCallbackResult> {
+    if is_owner(author)? {
+        return Ok(ValidateCallbackResult::Valid);
+    }
+    let Some(evidence_hash) = evidence else {
+        return Ok(ValidateCallbackResult::Invalid(
+            "author is not the conversation owner and provided no Moderator role evidence"
+                .to_string(),
+        ));
+    };
+    let Some(EntryTypes::RoleGrant(role_grant)) = typed_entry(&must_get_valid_record(evidence_hash)?)? else {
+        return Ok(ValidateCallbackResult::Invalid(
+            "role evidence must reference a RoleGrant entry".to_string(),
+        ));
+    };
+    if &role_grant.for_agent != author {
+        return Ok(ValidateCallbackResult::Invalid(
+            "role evidence is for a different agent".to_string(),
+        ));
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
