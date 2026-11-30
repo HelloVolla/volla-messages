@@ -3,24 +3,18 @@ use relay_integrity::*;
 
 use crate::helper::ZomeFnInput;
 
-fn roles_path() -> Path {
-    Path::from("roles")
+pub fn progenitor() -> ExternResult<Option<AgentPubKey>> {
+    Ok(conversation_properties()?.map(|props| props.progenitor))
 }
 
-fn progenitor() -> ExternResult<Option<AgentPubKey>> {
-    let info = dna_info()?;
-    if info.modifiers.properties.bytes().len() == 1 {
-        return Ok(None);
-    }
-    let props = Properties::try_from(info.modifiers.properties).map_err(|e| wasm_error!(e))?;
-    Ok(Some(props.progenitor))
-}
-
-pub fn find_role_grant(agent: &AgentPubKey) -> ExternResult<Option<ActionHash>> {
+pub fn live_anchored_entries(
+    anchor: &str,
+    link_type: LinkTypes,
+) -> ExternResult<Vec<(ActionHash, EntryTypes)>> {
     let links = get_links(
         LinkQuery {
-            base: roles_path().path_entry_hash()?.into(),
-            link_type: LinkTypes::AllRoleGrants.try_into_filter()?,
+            base: Path::from(anchor).path_entry_hash()?.into(),
+            link_type: link_type.try_into_filter()?,
             tag_prefix: None,
             after: None,
             before: None,
@@ -28,31 +22,37 @@ pub fn find_role_grant(agent: &AgentPubKey) -> ExternResult<Option<ActionHash>> 
         },
         GetStrategy::Local,
     )?;
+    let mut entries = Vec::new();
     for link in links {
         let Some(action_hash) = link.target.into_action_hash() else {
             continue;
         };
-        let Some(Details::Record(details)) =
-            get_details(action_hash.clone(), GetOptions::local())?
+        let Some(Details::Record(details)) = get_details(action_hash.clone(), GetOptions::local())?
         else {
             continue;
         };
         if !details.deletes.is_empty() {
             continue;
         }
-        let Some(role_grant): Option<RoleGrant> = details
-            .record
-            .entry()
-            .to_app_option()
-            .map_err(|e| wasm_error!(e))?
-        else {
-            continue;
-        };
-        if &role_grant.for_agent == agent {
-            return Ok(Some(action_hash));
+        if let Some(entry) = typed_entry(&details.record)? {
+            entries.push((action_hash, entry));
         }
     }
-    Ok(None)
+    Ok(entries)
+}
+
+fn role_grants_for(agent: &AgentPubKey) -> ExternResult<Vec<ActionHash>> {
+    Ok(live_anchored_entries(ROLES_ANCHOR, LinkTypes::AllRoleGrants)?
+        .into_iter()
+        .filter_map(|(hash, entry)| match entry {
+            EntryTypes::RoleGrant(grant) if &grant.for_agent == agent => Some(hash),
+            _ => None,
+        })
+        .collect())
+}
+
+pub fn find_role_grant(agent: &AgentPubKey) -> ExternResult<Option<ActionHash>> {
+    Ok(role_grants_for(agent)?.into_iter().next())
 }
 
 #[hdk_extern]
@@ -69,9 +69,12 @@ pub fn get_role(input: ZomeFnInput<AgentPubKey>) -> ExternResult<ConversationRol
 
 #[hdk_extern]
 pub fn grant_moderator_role(agent: AgentPubKey) -> ExternResult<()> {
+    if find_role_grant(&agent)?.is_some() {
+        return Ok(());
+    }
     let role_grant_hash = create_entry(&EntryTypes::RoleGrant(RoleGrant { for_agent: agent }))?;
     create_link(
-        roles_path().path_entry_hash()?,
+        Path::from(ROLES_ANCHOR).path_entry_hash()?,
         role_grant_hash,
         LinkTypes::AllRoleGrants,
         (),
@@ -81,9 +84,8 @@ pub fn grant_moderator_role(agent: AgentPubKey) -> ExternResult<()> {
 
 #[hdk_extern]
 pub fn revoke_moderator_role(agent: AgentPubKey) -> ExternResult<()> {
-    let Some(role_grant_hash) = find_role_grant(&agent)? else {
-        return Ok(());
-    };
-    delete_entry(role_grant_hash)?;
+    for role_grant_hash in role_grants_for(&agent)? {
+        delete_entry(role_grant_hash)?;
+    }
     Ok(())
 }

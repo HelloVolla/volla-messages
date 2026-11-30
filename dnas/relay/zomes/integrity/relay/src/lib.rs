@@ -69,16 +69,23 @@ pub struct Properties {
     pub progenitor: AgentPubKey,
 }
 
+pub fn conversation_properties() -> ExternResult<Option<Properties>> {
+    let properties = dna_info()?.modifiers.properties;
+    if properties.bytes().len() == 1 {
+        return Ok(None);
+    }
+    Properties::try_from(properties)
+        .map(Some)
+        .map_err(|e| wasm_error!(e))
+}
+
 pub fn check_agent(
     agent_pub_key: AgentPubKey,
     membrane_proof: Option<MembraneProof>,
 ) -> ExternResult<ValidateCallbackResult> {
-    let info = dna_info()?;
-    if info.modifiers.properties.bytes().len() == 1 {
+    let Some(props) = conversation_properties()? else {
         return Ok(ValidateCallbackResult::Valid);
-    }
-    let props = Properties::try_from(info.modifiers.properties)
-        .map_err(|e| wasm_error!(e))?;
+    };
     if props.privacy == Privacy::Public {
         return Ok(ValidateCallbackResult::Valid);
     }
@@ -96,7 +103,7 @@ pub fn check_agent(
         Some(serialized_proof) => {
             let envelope = MembraneProofEnvelope::try_from((*serialized_proof).clone())
                 .map_err(|e| wasm_error!(e))?;
-            if envelope.data.conversation_id != info.modifiers.network_seed {
+            if envelope.data.conversation_id != dna_info()?.modifiers.network_seed {
                 return Ok(
                     ValidateCallbackResult::Invalid(
                         "membrane proof is not for this conversation".to_string(),

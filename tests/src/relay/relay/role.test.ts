@@ -15,10 +15,6 @@ async function getRole(cell: CallableCell, agent: AgentPubKey): Promise<string> 
   });
 }
 
-// A conversation is a clone of the "relay" role with its own network seed and
-// progenitor, mirroring RelayClient.createConversation/joinConversation — the
-// provisioned base cell (player.cells[0]) is never a conversation itself.
-// Public privacy so a non-owner can join without a membrane proof.
 async function createConversationCell(
   player: PlayerApp,
   networkSeed: string,
@@ -109,6 +105,32 @@ test('the owner can revoke a Moderator grant', async () => {
     await dhtSync([alice, bob], aliceConversation.cell_id[0]);
     assert.equal(await getRole(aliceConversation, bob.agentPubKey), "Moderator");
 
+    await aliceConversation.callZome({
+      zome_name: "relay",
+      fn_name: "revoke_moderator_role",
+      payload: bob.agentPubKey,
+    });
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+    assert.equal(await getRole(aliceConversation, bob.agentPubKey), "Member");
+  });
+});
+
+test('granting twice then revoking once leaves no Moderator grant', async () => {
+  await runScenario(async scenario => {
+    const [alice, bob] = await scenario.addPlayersWithApps([appSource, appSource]);
+    await scenario.shareAllAgents();
+    const networkSeed = uuidv4();
+    const created = Date.now();
+    const aliceConversation = await createConversationCell(alice, networkSeed, alice.agentPubKey, created);
+    await createConversationCell(bob, networkSeed, alice.agentPubKey, created);
+
+    for (let i = 0; i < 2; i++) {
+      await aliceConversation.callZome({
+        zome_name: "relay",
+        fn_name: "grant_moderator_role",
+        payload: bob.agentPubKey,
+      });
+    }
     await aliceConversation.callZome({
       zome_name: "relay",
       fn_name: "revoke_moderator_role",

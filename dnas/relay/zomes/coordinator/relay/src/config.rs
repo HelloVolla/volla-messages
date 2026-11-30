@@ -19,7 +19,7 @@ pub fn set_config(input: SetConfigInput) -> ExternResult<()> {
         role_evidence: find_role_grant(&me)?,
     };
     let config_hash = create_entry(&EntryTypes::Config(config))?;
-    let path = Path::from("config");
+    let path = Path::from(CONFIG_ANCHOR);
     let _link = create_link(
         path.path_entry_hash()?,
         config_hash.clone(),
@@ -31,7 +31,7 @@ pub fn set_config(input: SetConfigInput) -> ExternResult<()> {
 
 #[hdk_extern]
 pub fn get_config(input: ZomeFnInput<()>) -> ExternResult<Option<Record>> {
-    let path = Path::from("config");
+    let path = Path::from(CONFIG_ANCHOR);
     let links = get_links(
         LinkQuery {
             base: path.path_entry_hash()?.into(),
