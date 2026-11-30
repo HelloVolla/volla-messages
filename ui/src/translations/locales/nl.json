@@ -25,6 +25,8 @@
   "create_group": "Groep maken",
   "create_new_contact": "Nieuw contact maken",
   "created": "Gemaakt: {{date:date;}}",
+  "deleted_a_message": "verwijderde een bericht",
+  "deleted_message_by": "verwijderde een bericht van",
   "edit_contact": "Contact bewerken",
   "enter_contact_code": "Contactcode invoeren",
   "enter_first_name": "Voer voornaam in",

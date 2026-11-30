@@ -162,7 +162,11 @@ export function isWithinFiveMinutes(d1: Date, d2?: Date): boolean {
   return Math.abs(d1.getTime() - d2.getTime()) <= 5 * 60 * 1000;
 }
 
-export type ModerationNoticeKind = "moderator_granted" | "moderator_revoked" | "member_removed";
+export type ModerationNoticeKind =
+  | "moderator_granted"
+  | "moderator_revoked"
+  | "member_removed"
+  | "message_deleted";
 
 export function verifyModerationNotice(
   kind: string,
@@ -190,6 +194,9 @@ export function verifyModerationNotice(
     (authorIsOwner || authorIsModerator) &&
     target in conversation.removedMembers
   ) {
+    return kind;
+  }
+  if (kind === "message_deleted" && (authorIsOwner || authorIsModerator)) {
     return kind;
   }
   return undefined;

@@ -25,6 +25,8 @@
   "create_group": "Oprett gruppe",
   "create_new_contact": "Oprett ny kontakt",
   "created": "Oprettet: {{date:date;}}",
+  "deleted_a_message": "slettet en melding",
+  "deleted_message_by": "slettet en melding fra",
   "edit_contact": "Redigér kontakt",
   "enter_contact_code": "Skriv kode",
   "enter_first_name": "Skriv fornavn",

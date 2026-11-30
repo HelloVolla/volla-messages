@@ -41,6 +41,8 @@
   "delete_message": "Elimina messaggio",
   "delete_message_error": "Errore durante l'eliminazione del messaggio",
   "delete_message_success": "Messaggio eliminato con successo",
+  "deleted_a_message": "ha eliminato un messaggio",
+  "deleted_message_by": "ha eliminato un messaggio di",
   "delete_message_dialog_message": "Sei sicuro di voler eliminare questo messaggio? I peer potrebbero ancora conservarne una copia.",
   "download": "Scarica",
   "download_file_error": "Impossibile scaricare il file",

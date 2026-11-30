@@ -42,6 +42,8 @@
   "delete_message_error":"Error al eliminar el mensaje",
   "delete_message_success":"Mensaje eliminado correctamente.",
   "delete_message_dialog_message": "¿Estás seguro de que deseas eliminar este mensaje? Es posible que otros usuarios aún tengan una copia de este mensaje.",
+  "deleted_a_message": "eliminó un mensaje",
+  "deleted_message_by": "eliminó un mensaje de",
   "download": "descargar",
   "download_file_error": "No se ha podido descargar el archivo.",
   "download_file_success": "Archivo descargado correctamente",

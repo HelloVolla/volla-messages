@@ -42,6 +42,8 @@
   "delete_message_error":"संदेश हटाने में त्रुटि",
   "delete_message_success":"संदेश सफलतापूर्वक हटाया गया",
   "delete_message_dialog_message": "क्या आप वाकई इस संदेश को हटाना चाहते हैं? अन्य साथियों के पास अभी भी इस संदेश की एक प्रति हो सकती है।",
+  "deleted_a_message": "ने एक संदेश हटाया",
+  "deleted_message_by": "ने इनका एक संदेश हटाया:",
   "download": "डाउनलोड करें",
   "download_file_error": "फ़ाइल डाउनलोड करने में विफल",
   "download_file_success": "फ़ाइल सफलतापूर्वक डाउनलोड की गई",
