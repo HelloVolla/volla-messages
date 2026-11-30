@@ -149,6 +149,21 @@
     }
   };
 
+  let showCloseDialog = false;
+  let closing = false;
+
+  const closeConversation = async () => {
+    closing = true;
+    try {
+      await conversation.closeConversation();
+    } catch (e) {
+      console.error("Failed to close conversation", e);
+      toast.error($t("common.error_closing_conversation"));
+    }
+    closing = false;
+    showCloseDialog = false;
+  };
+
   let banTarget: AgentPubKeyB64 | undefined;
   let showBanDialog = false;
   let banning = false;
@@ -371,6 +386,15 @@
         {/each}
       {/if}
     </ul>
+
+    {#if iAmProgenitor && $conversation.closedAt === undefined}
+      <button
+        class="text-secondary-300 my-4 self-center text-xs underline"
+        on:click={() => (showCloseDialog = true)}
+      >
+        {$t("common.close_conversation")}
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -382,4 +406,14 @@
   on:confirm={banMember}
 >
   <p>{$t("common.ban_member_dialog_message")}</p>
+</DialogConfirm>
+
+<DialogConfirm
+  bind:open={showCloseDialog}
+  title={$t("common.close_conversation")}
+  actionButtonLabel={$t("common.close_conversation")}
+  loading={closing}
+  on:confirm={closeConversation}
+>
+  <p>{$t("common.close_conversation_dialog_message")}</p>
 </DialogConfirm>

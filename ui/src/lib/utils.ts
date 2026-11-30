@@ -179,10 +179,11 @@ export function computeDeliveryStatus(
   return DeliveryStatus.DeliveredAll;
 }
 
-export function isWrittenAfterRemoval(
+export function isHiddenByModeration(
   conversation: ConversationExtended,
   message: MessageExtended,
 ): boolean {
   const removedAt = conversation.removedMembers[message.authorAgentPubKeyB64];
-  return removedAt !== undefined && message.timestamp >= removedAt;
+  if (removedAt !== undefined && message.timestamp >= removedAt) return true;
+  return conversation.closedAt !== undefined && message.timestamp > conversation.closedAt;
 }

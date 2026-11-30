@@ -138,3 +138,23 @@ What holds, and where:
 - **Public conversations: not enforceable.** Anyone can join without a
   proof, so a banned person can return with a new key. The ban dialog says
   so.
+
+## Closing a conversation
+
+Only the owner can close a conversation, and a Closed marker cannot be
+deleted. Once an agent sees it, their coordinator refuses new messages, new
+members, re-adds and invitations.
+
+Validation cannot see the marker when it checks a message, for the same
+reason it cannot see a revocation. Honest clients therefore apply the close
+when they render: `get_closed_at` returns when the conversation was closed,
+and the UI hides messages written after that time. History from before the
+close stays visible.
+
+### Known limit: closing does not survive a DNA migration
+
+The marker lives in the conversation's DHT. A conversation rebuilt on a new
+DNA starts open. 1.x has no Closed marker, so this cannot happen in the 2.0
+migration; a later migration should carry the marker over in the export and
+have the owner re-create it, and until then keep the rebuilt conversation
+read-only in the UI.

@@ -6,7 +6,7 @@
   import Header from "$lib/Header.svelte";
   import { t } from "$translations";
   import { ConversationMode, Privacy, type LocalFile } from "$lib/types";
-  import { isWrittenAfterRemoval } from "$lib/utils";
+  import { isHiddenByModeration } from "$lib/utils";
   import ConversationMessageInput from "./ConversationMessageInput.svelte";
   import ConversationEmpty from "./ConversationEmpty.svelte";
   import ConversationMessages from "./ConversationMessages.svelte";
@@ -318,7 +318,7 @@ async function loadMoreMessages() {
           bind:this={conversationMessagesRef}
           loadingTop={loadingMessagesOld}
           cellIdB64={$page.params.id}
-          messages={$messages.list.filter(([, m]) => !isWrittenAfterRemoval($conversation, m))}
+          messages={$messages.list.filter(([, m]) => !isHiddenByModeration($conversation, m))}
           recipientPubKeyB64s={$joined.list
             .map(([k]) => k)
             .filter((k) => k !== myPubKeyB64)}
@@ -333,7 +333,9 @@ async function loadMoreMessages() {
   </div>
 </div>
 
-{#if canPost}
+{#if $conversation.closedAt !== undefined}
+  <p class="text-secondary-400 py-2 text-center text-xs">{$t("common.conversation_closed")}</p>
+{:else if canPost}
   <ConversationMessageInput
     bind:ref={conversationMessageInputRef}
     disabled={sending}
