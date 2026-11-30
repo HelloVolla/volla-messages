@@ -206,6 +206,11 @@ fn join_as_member() -> ExternResult<ActionHash> {
     if let Some(membership_hash) = find_membership(&me)? {
         return Ok(membership_hash);
     }
+    if find_ban(&me)?.is_some() {
+        return Err(wasm_error!(WasmErrorInner::Guest(
+            "You have been banned from this conversation".to_string()
+        )));
+    }
     if has_admitted_self_before(&me)? {
         return Err(wasm_error!(WasmErrorInner::Guest(
             "You were removed from this conversation".to_string()
@@ -314,6 +319,56 @@ pub fn remove_member(agent: AgentPubKey) -> ExternResult<()> {
     }
     for membership_hash in memberships_for(&agent)? {
         delete_as_authority(membership_hash)?;
+    }
+    Ok(())
+}
+
+fn live_bans() -> ExternResult<Vec<(ActionHash, Ban)>> {
+    Ok(live_anchored_entries(BANS_ANCHOR, LinkTypes::AllBans)?
+        .into_iter()
+        .filter_map(|(hash, entry)| match entry {
+            EntryTypes::Ban(ban) => Some((hash, ban)),
+            _ => None,
+        })
+        .collect())
+}
+
+fn bans_for(agent: &AgentPubKey) -> ExternResult<Vec<ActionHash>> {
+    Ok(live_bans()?
+        .into_iter()
+        .filter(|(_, ban)| &ban.for_agent == agent)
+        .map(|(hash, _)| hash)
+        .collect())
+}
+
+pub fn find_ban(agent: &AgentPubKey) -> ExternResult<Option<ActionHash>> {
+    Ok(bans_for(agent)?.into_iter().next())
+}
+
+#[hdk_extern]
+pub fn ban_member(agent: AgentPubKey) -> ExternResult<()> {
+    remove_member(agent.clone())?;
+    if find_ban(&agent)?.is_some() {
+        return Ok(());
+    }
+    let me = agent_info()?.agent_initial_pubkey;
+    let ban_hash = create_entry(&EntryTypes::Ban(Ban {
+        for_agent: agent,
+        role_evidence: find_role_grant(&me, GrantedRole::Moderator)?,
+    }))?;
+    create_link(
+        Path::from(BANS_ANCHOR).path_entry_hash()?,
+        ban_hash,
+        LinkTypes::AllBans,
+        (),
+    )?;
+    Ok(())
+}
+
+#[hdk_extern]
+pub fn unban_member(agent: AgentPubKey) -> ExternResult<()> {
+    for ban_hash in bans_for(&agent)? {
+        delete_entry(ban_hash)?;
     }
     Ok(())
 }
