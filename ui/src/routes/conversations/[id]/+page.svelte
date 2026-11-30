@@ -418,8 +418,14 @@
 
   function logAbandonedCallEnded(cellIdB64: string, roomId: string) {
     const started = $messages.list
-      .map(([, m]) => parseConferenceLog(m.message.content))
-      .find((log) => log?.event === "started" && log.conference_id === roomId);
+      .map(([, m]) => ({
+        log: parseConferenceLog(m.message.content),
+        author: m.authorAgentPubKeyB64,
+      }))
+      .find(
+        ({ log, author }) =>
+          log?.event === "started" && log.conference_id === roomId && log.initiator === author,
+      )?.log;
     if (!started) return;
     sendConferenceEndedLog(
       conversationMessageStore,
