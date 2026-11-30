@@ -261,3 +261,70 @@ test('a Moderator can delete another agent\'s message', async () => {
     });
   });
 });
+
+test('a revoked Moderator can no longer delete another agent\'s message', async () => {
+  await runScenario(async scenario => {
+    const [alice, bob] = await scenario.addPlayersWithApps([appSource, appSource]);
+    await scenario.shareAllAgents();
+    const networkSeed = uuidv4();
+    const created = Date.now();
+    const aliceConversation = await createConversationCell(alice, networkSeed, alice.agentPubKey, created);
+    const bobConversation = await createConversationCell(bob, networkSeed, alice.agentPubKey, created);
+
+    const first: Record = await createMessage(aliceConversation);
+    const second: Record = await createMessage(aliceConversation);
+    await aliceConversation.callZome({
+      zome_name: "relay",
+      fn_name: "grant_moderator_role",
+      payload: bob.agentPubKey,
+    });
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+
+    await bobConversation.callZome({
+      zome_name: "relay",
+      fn_name: "delete_message",
+      payload: { original_message_hash: first.signed_action.hashed.hash, agents: [] },
+    });
+
+    await aliceConversation.callZome({
+      zome_name: "relay",
+      fn_name: "revoke_moderator_role",
+      payload: bob.agentPubKey,
+    });
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+
+    await expect(
+      bobConversation.callZome({
+        zome_name: "relay",
+        fn_name: "delete_message",
+        payload: { original_message_hash: second.signed_action.hashed.hash, agents: [] },
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+test('a member cannot edit another agent\'s message', async () => {
+  await runScenario(async scenario => {
+    const [alice, bob] = await scenario.addPlayersWithApps([appSource, appSource]);
+    await scenario.shareAllAgents();
+    const networkSeed = uuidv4();
+    const created = Date.now();
+    const aliceConversation = await createConversationCell(alice, networkSeed, alice.agentPubKey, created);
+    const bobConversation = await createConversationCell(bob, networkSeed, alice.agentPubKey, created);
+
+    const message: Record = await createMessage(aliceConversation);
+    await dhtSync([alice, bob], aliceConversation.cell_id[0]);
+
+    await expect(
+      bobConversation.callZome({
+        zome_name: "relay",
+        fn_name: "update_message",
+        payload: {
+          original_message_hash: message.signed_action.hashed.hash,
+          previous_message_hash: message.signed_action.hashed.hash,
+          updated_message: { content: "Not what Alice said", bucket: 0, images: [], message_type: "User" },
+        },
+      }),
+    ).rejects.toThrow();
+  });
+});

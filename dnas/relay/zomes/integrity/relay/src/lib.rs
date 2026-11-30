@@ -215,7 +215,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                             original_contact,
                         )
                     }
-                    EntryTypes::Message(message) => validate_update_message(action, message),
+                    EntryTypes::Message(message) => {
+                        validate_update_message(action, original_create_action, message)
+                    }
                     EntryTypes::Config(config) => validate_update_config(action, config),
                     EntryTypes::MigrationInfoPrivate(_) | EntryTypes::MigrationInfoPublic(_) => {
                         validate_update_migration_info()
@@ -496,7 +498,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                                     ));
                                 }
                             };
-                            validate_update_message(action, message)
+                            validate_update_message(action, original_action, message)
                         } else {
                             Ok(result)
                         }

@@ -298,6 +298,12 @@ pub fn delete_message(input: DeleteMessageInput) -> ExternResult<ActionHash> {
     let me = agent_info()?.agent_initial_pubkey;
     let deleting_as_moderator = original_record.action().author() != &me;
 
+    let delete_hash = if deleting_as_moderator {
+        crate::role::delete_as_authority(input.original_message_hash.clone())?
+    } else {
+        delete_entry(input.original_message_hash.clone())?
+    };
+
     let path = messages_path(message.bucket);
     let links = get_links(
         LinkQuery {
@@ -310,22 +316,12 @@ pub fn delete_message(input: DeleteMessageInput) -> ExternResult<ActionHash> {
         },
         GetStrategy::Local,
     )?;
-    for link in links {
-        if let Some(hash) = link.target.into_action_hash() {
-            if hash.eq(&input.original_message_hash) {
-                delete_link(link.create_link_hash, GetOptions::local())?;
-            }
-        }
+    if let Some(link) = links
+        .into_iter()
+        .find(|link| link.target.clone().into_action_hash().as_ref() == Some(&input.original_message_hash))
+    {
+        delete_link(link.create_link_hash, GetOptions::local())?;
     }
-
-    if deleting_as_moderator {
-        if let Some(role_evidence) = crate::role::find_role_grant(&me)? {
-            create_entry(&EntryTypes::RoleEvidenceEntry(RoleEvidenceEntry {
-                role_evidence,
-            }))?;
-        }
-    }
-    let delete_hash = delete_entry(input.original_message_hash.clone())?;
 
     let delete_record = get(delete_hash.clone(), GetOptions::local())?.ok_or(wasm_error!(
         WasmErrorInner::Guest("Could not find the delete action".to_string())
