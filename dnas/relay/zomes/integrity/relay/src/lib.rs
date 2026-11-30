@@ -135,6 +135,34 @@ pub fn validate_agent_joining(
     check_agent(agent_pub_key, (*membrane_proof).clone())
 }
 
+fn validate_update_call_entry(
+    entry: EntryTypes,
+    original: &Record,
+) -> ExternResult<ValidateCallbackResult> {
+    let mismatch = || {
+        Ok(ValidateCallbackResult::Invalid(
+            "The updated entry type must be the same as the original entry type".to_string(),
+        ))
+    };
+    match entry {
+        EntryTypes::Conference(conference) => {
+            match original.entry().to_app_option::<Conference>().map_err(|e| wasm_error!(e))? {
+                Some(o) => validate_update_conference(&conference, &o),
+                None => mismatch(),
+            }
+        }
+        EntryTypes::ConferenceParticipant(participant) => match original
+            .entry()
+            .to_app_option::<ConferenceParticipant>()
+            .map_err(|e| wasm_error!(e))?
+        {
+            Some(o) => validate_update_conference_participant(&participant, &o),
+            None => mismatch(),
+        },
+        _ => Ok(ValidateCallbackResult::Valid),
+    }
+}
+
 #[hdk_extern]
 pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
     match op.flattened::<EntryTypes, LinkTypes>()? {
@@ -148,7 +176,12 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::Config(config) => validate_create_config(action, config),
                     EntryTypes::Message(message) => validate_create_message(action, message),
                     EntryTypes::Contact(contact) => validate_create_contact(action, contact),
-                    EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_) => Ok(ValidateCallbackResult::Valid),
+                    EntryTypes::Conference(conference) => {
+                        validate_create_conference(&action.header.author, &conference)
+                    }
+                    EntryTypes::ConferenceParticipant(participant) => {
+                        validate_create_conference_participant(&action.header.author, &participant)
+                    }
                 }
             }
             OpEntry::UpdateEntry { app_entry, action } => {
@@ -200,7 +233,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     }
                     EntryTypes::Message(message) => validate_update_message(action, message),
                     EntryTypes::Config(config) => validate_update_config(action, config),
-                    EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_) => Ok(ValidateCallbackResult::Valid),
+                    entry @ (EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_)) => {
+                        validate_update_call_entry(entry, &must_get_valid_record(original_action_hash)?)
+                    }
                 }
             }
             _ => Ok(ValidateCallbackResult::Valid),
@@ -255,7 +290,9 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                 EntryTypes::Config(_original_config) => Ok(ValidateCallbackResult::Invalid(
                     "Cannot delete Config Entry".to_string(),
                 )),
-                    EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_) => Ok(ValidateCallbackResult::Valid),
+                    EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_) => {
+                        validate_delete_conference_record(&action.header.author, &original_action.header.author)
+                    }
             }
         }
         FlatOp::Link(OpLink::CreateLink { link_type, action }) => {
@@ -287,10 +324,16 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                 LinkTypes::MessageReplies => {
                     validate_create_link_message_replies(action, base_address, target_address, tag)
                 }
-                LinkTypes::RoomParticipants
-                | LinkTypes::ActiveCalls
-                | LinkTypes::RoomIdToConference
-                | LinkTypes::ConferenceToParticipants => Ok(ValidateCallbackResult::Valid),
+                LinkTypes::RoomParticipants => validate_link_room_participants(&action.header.author, &target_address),
+                LinkTypes::ActiveCalls => {
+                    validate_create_link_active_calls(&action.header.author, &base_address, target_address, &tag)
+                }
+                LinkTypes::RoomIdToConference => {
+                    validate_create_link_room_id_to_conference(&action.header.author, &base_address, target_address)
+                }
+                LinkTypes::ConferenceToParticipants => {
+                    validate_create_link_conference_to_participants(&action.header.author, &base_address, target_address)
+                }
             }
         }
         FlatOp::Link(OpLink::DeleteLink {
@@ -351,10 +394,11 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     target_address,
                     tag,
                 ),
-                LinkTypes::RoomParticipants
-                | LinkTypes::ActiveCalls
-                | LinkTypes::RoomIdToConference
-                | LinkTypes::ConferenceToParticipants => Ok(ValidateCallbackResult::Valid),
+                LinkTypes::RoomParticipants => validate_link_room_participants(&action.header.author, &target_address),
+                LinkTypes::ActiveCalls => validate_delete_link_active_calls(&action.header.author, &tag),
+                LinkTypes::RoomIdToConference | LinkTypes::ConferenceToParticipants => {
+                    validate_delete_link_by_author(&action.header.author, &original_action.header.author)
+                }
             }
         }
         FlatOp::CreateRecord(store_record) => match store_record {
@@ -367,7 +411,12 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                     EntryTypes::Config(config) => validate_create_config(action, config),
                     EntryTypes::Message(message) => validate_create_message(action, message),
                     EntryTypes::Contact(contact) => validate_create_contact(action, contact),
-                    EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_) => Ok(ValidateCallbackResult::Valid),
+                    EntryTypes::Conference(conference) => {
+                        validate_create_conference(&action.header.author, &conference)
+                    }
+                    EntryTypes::ConferenceParticipant(participant) => {
+                        validate_create_conference_participant(&action.header.author, &participant)
+                    }
                 }
             }
             OpRecord::UpdateEntry { app_entry, action } => {
@@ -457,8 +506,8 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                             Ok(result)
                         }
                     }
-                    EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_) => {
-                        Ok(ValidateCallbackResult::Valid)
+                    entry @ (EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_)) => {
+                        validate_update_call_entry(entry, &original_record)
                     }
                 }
             }
@@ -519,7 +568,7 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         validate_delete_contact(action, original_action, original_contact)
                     }
                     EntryTypes::Conference(_) | EntryTypes::ConferenceParticipant(_) => {
-                        Ok(ValidateCallbackResult::Valid)
+                        validate_delete_conference_record(&action.header.author, &original_action.header.author)
                     }
                 }
             }
@@ -564,10 +613,16 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         target_address,
                         tag,
                     ),
-                    LinkTypes::RoomParticipants
-                    | LinkTypes::ActiveCalls
-                    | LinkTypes::RoomIdToConference
-                    | LinkTypes::ConferenceToParticipants => Ok(ValidateCallbackResult::Valid),
+                    LinkTypes::RoomParticipants => validate_link_room_participants(&action.header.author, &target_address),
+                    LinkTypes::ActiveCalls => {
+                        validate_create_link_active_calls(&action.header.author, &base_address, target_address, &tag)
+                    }
+                    LinkTypes::RoomIdToConference => {
+                        validate_create_link_room_id_to_conference(&action.header.author, &base_address, target_address)
+                    }
+                    LinkTypes::ConferenceToParticipants => {
+                        validate_create_link_conference_to_participants(&action.header.author, &base_address, target_address)
+                    }
                 }
             }
             OpRecord::DeleteLink { action } => {
@@ -645,10 +700,11 @@ pub fn validate(op: Op) -> ExternResult<ValidateCallbackResult> {
                         target_address,
                         tag,
                     ),
-                    LinkTypes::RoomParticipants
-                    | LinkTypes::ActiveCalls
-                    | LinkTypes::RoomIdToConference
-                    | LinkTypes::ConferenceToParticipants => Ok(ValidateCallbackResult::Valid),
+                    LinkTypes::RoomParticipants => validate_link_room_participants(&action.header.author, &target_address),
+                    LinkTypes::ActiveCalls => validate_delete_link_active_calls(&action.header.author, &tag),
+                    LinkTypes::RoomIdToConference | LinkTypes::ConferenceToParticipants => {
+                        validate_delete_link_by_author(&action.header.author, &create_link.header.author)
+                    }
                 }
             }
             OpRecord::CreatePrivateEntry { .. } => Ok(ValidateCallbackResult::Valid),

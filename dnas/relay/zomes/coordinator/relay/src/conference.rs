@@ -17,11 +17,11 @@ fn generate_signal_id() -> String {
 }
 
 fn room_path(room_id: &str) -> Path {
-    Path::from(format!("conference_rooms.{}", room_id))
+    conference_room_path(room_id)
 }
 
 fn active_calls_path() -> Path {
-    Path::from("active_calls")
+    Path::from(ACTIVE_CALLS_PATH)
 }
 
 // A conference signal is always about something the caller just did, so the caller must never be
@@ -86,7 +86,8 @@ fn get_active_conference_record() -> ExternResult<Option<(ActionHash, Conference
     Ok(active.into_iter().next())
 }
 
-fn remove_active_call_link(conference_hash: &ActionHash) -> ExternResult<()> {
+fn remove_active_call_link(conference_hash: &ActionHash) -> ExternResult<bool> {
+    let me = agent_info()?.agent_initial_pubkey;
     let path = active_calls_path();
     let links = get_links(
         LinkQuery {
@@ -100,15 +101,17 @@ fn remove_active_call_link(conference_hash: &ActionHash) -> ExternResult<()> {
         GetStrategy::Network,
     )?;
 
+    let mut removed = false;
     for link in links {
-        if let Some(target) = link.target.clone().into_action_hash() {
-            if &target == conference_hash {
-                delete_link(link.create_link_hash, GetOptions::local())?;
-            }
+        let is_member = ActiveCallTag::from_link_tag(&link.tag)
+            .is_some_and(|tag| tag.members.contains(&me));
+        if is_member && link.target.clone().into_action_hash().as_ref() == Some(conference_hash) {
+            delete_link(link.create_link_hash, GetOptions::local())?;
+            removed = true;
         }
     }
 
-    Ok(())
+    Ok(removed)
 }
 
 fn get_conference(room_id: &str) -> ExternResult<Option<(ActionHash, Conference)>> {
@@ -387,11 +390,14 @@ pub fn create_conference(input: CreateConferenceInput) -> ExternResult<CreateCon
         (),
     )?;
 
+    let mut members = input.participants.clone();
+    members.retain(|a| *a != agent_info.agent_initial_pubkey);
+    members.insert(0, agent_info.agent_initial_pubkey.clone());
     create_link(
         active_calls_path().path_entry_hash()?,
         conference_hash.clone(),
         LinkTypes::ActiveCalls,
-        (),
+        ActiveCallTag { members }.to_link_tag()?,
     )?;
 
     // Create Participant entry for creator as Host
@@ -943,11 +949,13 @@ fn deactivate_conference(
     room_id: &str,
     conference_hash: ActionHash,
     mut conference: Conference,
-) -> ExternResult<()> {
+) -> ExternResult<bool> {
+    if !remove_active_call_link(&conference_hash)? {
+        return Ok(false);
+    }
+
     conference.is_active = false;
     update_entry(conference_hash.clone(), &EntryTypes::Conference(conference))?;
-
-    remove_active_call_link(&conference_hash)?;
 
     for participant in get_all_participants(&conference_hash)? {
         if let Some((p_hash, mut p)) = get_participant(&conference_hash, &participant.agent)? {
@@ -956,22 +964,9 @@ fn deactivate_conference(
         }
     }
 
-    let links = get_links(
-        LinkQuery {
-            base: room_path(room_id).path_entry_hash()?.into(),
-            link_type: LinkTypes::RoomParticipants.try_into_filter()?,
-            tag_prefix: None,
-            after: None,
-            before: None,
-            author: None,
-        },
-        GetStrategy::Network,
-    )?;
-    for link in links {
-        let _ = delete_link(link.create_link_hash, GetOptions::local());
-    }
+    remove_room_participant(room_id)?;
 
-    Ok(())
+    Ok(true)
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -1010,8 +1005,7 @@ pub fn reply_call_presence(input: CallPresenceReplyInput) -> ExternResult<()> {
 pub fn end_abandoned_conference(room_id: String) -> ExternResult<bool> {
     match get_conference(&room_id)? {
         Some((conference_hash, conference)) if conference.is_active => {
-            deactivate_conference(&room_id, conference_hash, conference)?;
-            Ok(true)
+            deactivate_conference(&room_id, conference_hash, conference)
         }
         _ => Ok(false),
     }

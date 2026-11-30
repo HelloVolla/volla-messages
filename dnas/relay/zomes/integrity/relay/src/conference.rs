@@ -133,3 +133,267 @@ pub enum CallSignalType {
     MediaState,
     MediaFrame,
 }
+
+pub const ACTIVE_CALLS_PATH: &str = "active_calls";
+
+pub fn conference_room_path(room_id: &str) -> Path {
+    Path::from(format!("conference_rooms.{}", room_id))
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, SerializedBytes)]
+pub struct ActiveCallTag {
+    pub members: Vec<AgentPubKey>,
+}
+
+impl ActiveCallTag {
+    pub fn to_link_tag(&self) -> ExternResult<LinkTag> {
+        let bytes = SerializedBytes::try_from(self.clone()).map_err(|e| wasm_error!(e))?;
+        Ok(LinkTag::new(bytes.bytes().to_vec()))
+    }
+
+    pub fn from_link_tag(tag: &LinkTag) -> Option<Self> {
+        ActiveCallTag::try_from(SerializedBytes::from(UnsafeBytes::from(tag.0.clone()))).ok()
+    }
+}
+
+fn invalid(reason: &str) -> ExternResult<ValidateCallbackResult> {
+    Ok(ValidateCallbackResult::Invalid(reason.to_string()))
+}
+
+fn must_get_conference(hash: AnyLinkableHash) -> ExternResult<Option<Conference>> {
+    let Some(action_hash) = hash.into_action_hash() else {
+        return Ok(None);
+    };
+    let record = must_get_valid_record(action_hash)?;
+    record.entry().to_app_option::<Conference>().map_err(|e| wasm_error!(e))
+}
+
+pub fn validate_create_conference(
+    author: &AgentPubKey,
+    conference: &Conference,
+) -> ExternResult<ValidateCallbackResult> {
+    if conference.creator != *author || conference.current_host != *author {
+        return invalid("A conference can only be created by its own creator and host");
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+pub fn validate_update_conference(
+    conference: &Conference,
+    original: &Conference,
+) -> ExternResult<ValidateCallbackResult> {
+    if conference.room_id != original.room_id
+        || conference.creator != original.creator
+        || conference.created_at != original.created_at
+    {
+        return invalid("A conference update cannot change its room, creator or creation time");
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+pub fn validate_create_conference_participant(
+    author: &AgentPubKey,
+    participant: &ConferenceParticipant,
+) -> ExternResult<ValidateCallbackResult> {
+    if participant.agent != *author {
+        return invalid("A participant record can only be created by that participant");
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+pub fn validate_update_conference_participant(
+    participant: &ConferenceParticipant,
+    original: &ConferenceParticipant,
+) -> ExternResult<ValidateCallbackResult> {
+    if participant.agent != original.agent
+        || participant.room_id != original.room_id
+        || participant.conference_hash != original.conference_hash
+    {
+        return invalid("A participant update cannot change its agent, room or conference");
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+pub fn validate_create_link_active_calls(
+    author: &AgentPubKey,
+    base: &AnyLinkableHash,
+    target: AnyLinkableHash,
+    tag: &LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    if *base != Path::from(ACTIVE_CALLS_PATH).path_entry_hash()?.into() {
+        return invalid("Active call links must hang off the active calls path");
+    }
+    let Some(conference) = must_get_conference(target)? else {
+        return invalid("An active call link must point to a conference");
+    };
+    if conference.creator != *author {
+        return invalid("Only the creator of a conference can mark it as an active call");
+    }
+    match ActiveCallTag::from_link_tag(tag) {
+        Some(t) if t.members.contains(author) => Ok(ValidateCallbackResult::Valid),
+        _ => invalid("An active call link must list its members, including the creator"),
+    }
+}
+
+pub fn validate_delete_link_active_calls(
+    author: &AgentPubKey,
+    tag: &LinkTag,
+) -> ExternResult<ValidateCallbackResult> {
+    match ActiveCallTag::from_link_tag(tag) {
+        Some(t) if t.members.contains(author) => Ok(ValidateCallbackResult::Valid),
+        _ => invalid("Only a member of a call can end it"),
+    }
+}
+
+pub fn validate_link_room_participants(
+    author: &AgentPubKey,
+    target: &AnyLinkableHash,
+) -> ExternResult<ValidateCallbackResult> {
+    if target.clone().into_agent_pub_key().as_ref() != Some(author) {
+        return invalid("Agents can only add or remove themselves as room participants");
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+pub fn validate_create_link_room_id_to_conference(
+    author: &AgentPubKey,
+    base: &AnyLinkableHash,
+    target: AnyLinkableHash,
+) -> ExternResult<ValidateCallbackResult> {
+    let Some(conference) = must_get_conference(target)? else {
+        return invalid("A room link must point to a conference");
+    };
+    if conference.creator != *author {
+        return invalid("Only the creator of a conference can link its room");
+    }
+    if *base != conference_room_path(&conference.room_id).path_entry_hash()?.into() {
+        return invalid("A room link must hang off the conference's own room path");
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+pub fn validate_create_link_conference_to_participants(
+    author: &AgentPubKey,
+    base: &AnyLinkableHash,
+    target: AnyLinkableHash,
+) -> ExternResult<ValidateCallbackResult> {
+    let Some(action_hash) = target.into_action_hash() else {
+        return invalid("A participant link must point to a participant record");
+    };
+    let record = must_get_valid_record(action_hash)?;
+    let participant = record
+        .entry()
+        .to_app_option::<ConferenceParticipant>()
+        .map_err(|e| wasm_error!(e))?;
+    match participant {
+        Some(p) if p.agent == *author && AnyLinkableHash::from(p.conference_hash.clone()) == *base => {
+            Ok(ValidateCallbackResult::Valid)
+        }
+        _ => invalid("Agents can only link their own participant record to its conference"),
+    }
+}
+
+pub fn validate_delete_link_by_author(
+    author: &AgentPubKey,
+    original_author: &AgentPubKey,
+) -> ExternResult<ValidateCallbackResult> {
+    if author != original_author {
+        return invalid("Only the author of this link can delete it");
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+pub fn validate_delete_conference_record(
+    author: &AgentPubKey,
+    original_author: &AgentPubKey,
+) -> ExternResult<ValidateCallbackResult> {
+    if author != original_author {
+        return invalid("Only the author of a conference record can delete it");
+    }
+    Ok(ValidateCallbackResult::Valid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent(n: u8) -> AgentPubKey {
+        AgentPubKey::from_raw_36(vec![n; 36])
+    }
+
+    fn valid(r: ExternResult<ValidateCallbackResult>) -> bool {
+        matches!(r, Ok(ValidateCallbackResult::Valid))
+    }
+
+    fn conference(creator: &AgentPubKey) -> Conference {
+        Conference {
+            room_id: "room".into(),
+            creator: creator.clone(),
+            current_host: creator.clone(),
+            created_at: Timestamp::from_micros(1),
+            is_active: true,
+            max_participants: None,
+        }
+    }
+
+    fn participant(agent: &AgentPubKey) -> ConferenceParticipant {
+        ConferenceParticipant {
+            room_id: "room".into(),
+            agent: agent.clone(),
+            role: ConferenceRole::Member,
+            joined_at: Timestamp::from_micros(1),
+            is_active: true,
+            conference_hash: ActionHash::from_raw_36(vec![9; 36]),
+        }
+    }
+
+    #[test]
+    fn only_call_members_can_end_a_call() {
+        let tag = ActiveCallTag { members: vec![agent(1), agent(2)] }.to_link_tag().unwrap();
+        assert!(valid(validate_delete_link_active_calls(&agent(1), &tag)));
+        assert!(valid(validate_delete_link_active_calls(&agent(2), &tag)));
+        assert!(!valid(validate_delete_link_active_calls(&agent(3), &tag)));
+        assert!(!valid(validate_delete_link_active_calls(&agent(1), &LinkTag::new(vec![]))));
+    }
+
+    #[test]
+    fn agents_only_touch_their_own_room_link() {
+        let me = agent(1);
+        assert!(valid(validate_link_room_participants(&me, &me.clone().into())));
+        assert!(!valid(validate_link_room_participants(&me, &agent(2).into())));
+    }
+
+    #[test]
+    fn conferences_and_participants_belong_to_their_author() {
+        assert!(valid(validate_create_conference(&agent(1), &conference(&agent(1)))));
+        assert!(!valid(validate_create_conference(&agent(2), &conference(&agent(1)))));
+        assert!(valid(validate_create_conference_participant(&agent(1), &participant(&agent(1)))));
+        assert!(!valid(validate_create_conference_participant(&agent(2), &participant(&agent(1)))));
+    }
+
+    #[test]
+    fn updates_keep_identity_fields() {
+        let original = conference(&agent(1));
+        let mut ended = original.clone();
+        ended.is_active = false;
+        ended.current_host = agent(2);
+        assert!(valid(validate_update_conference(&ended, &original)));
+        let mut hijacked = original.clone();
+        hijacked.creator = agent(2);
+        assert!(!valid(validate_update_conference(&hijacked, &original)));
+
+        let p = participant(&agent(1));
+        let mut left = p.clone();
+        left.is_active = false;
+        assert!(valid(validate_update_conference_participant(&left, &p)));
+        let mut moved = p.clone();
+        moved.agent = agent(2);
+        assert!(!valid(validate_update_conference_participant(&moved, &p)));
+    }
+
+    #[test]
+    fn link_deletes_need_the_original_author() {
+        assert!(valid(validate_delete_link_by_author(&agent(1), &agent(1))));
+        assert!(!valid(validate_delete_link_by_author(&agent(2), &agent(1))));
+    }
+}
