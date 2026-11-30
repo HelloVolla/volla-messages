@@ -41,37 +41,59 @@ pub fn live_anchored_entries(
     Ok(entries)
 }
 
-fn live_role_grants() -> ExternResult<Vec<(ActionHash, RoleGrant)>> {
+fn live_role_grants(role: GrantedRole) -> ExternResult<Vec<(ActionHash, RoleGrant)>> {
     Ok(live_anchored_entries(ROLES_ANCHOR, LinkTypes::AllRoleGrants)?
         .into_iter()
         .filter_map(|(hash, entry)| match entry {
-            EntryTypes::RoleGrant(grant) => Some((hash, grant)),
+            EntryTypes::RoleGrant(grant) if grant.role == role => Some((hash, grant)),
             _ => None,
         })
         .collect())
 }
 
-fn role_grants_for(agent: &AgentPubKey) -> ExternResult<Vec<ActionHash>> {
-    Ok(live_role_grants()?
+fn role_grants_for(agent: &AgentPubKey, role: GrantedRole) -> ExternResult<Vec<ActionHash>> {
+    Ok(live_role_grants(role)?
         .into_iter()
         .filter(|(_, grant)| &grant.for_agent == agent)
         .map(|(hash, _)| hash)
         .collect())
 }
 
-pub fn find_role_grant(agent: &AgentPubKey) -> ExternResult<Option<ActionHash>> {
-    Ok(role_grants_for(agent)?.into_iter().next())
+pub fn find_role_grant(agent: &AgentPubKey, role: GrantedRole) -> ExternResult<Option<ActionHash>> {
+    Ok(role_grants_for(agent, role)?.into_iter().next())
+}
+
+fn agents_with_role(role: GrantedRole) -> ExternResult<Vec<AgentPubKey>> {
+    let mut agents = Vec::new();
+    for (_, grant) in live_role_grants(role)? {
+        if !agents.contains(&grant.for_agent) {
+            agents.push(grant.for_agent);
+        }
+    }
+    Ok(agents)
 }
 
 #[hdk_extern]
 pub fn get_moderators(_: ()) -> ExternResult<Vec<AgentPubKey>> {
-    let mut moderators = Vec::new();
-    for (_, grant) in live_role_grants()? {
-        if !moderators.contains(&grant.for_agent) {
-            moderators.push(grant.for_agent);
-        }
+    agents_with_role(GrantedRole::Moderator)
+}
+
+#[hdk_extern]
+pub fn get_writers(_: ()) -> ExternResult<Vec<AgentPubKey>> {
+    agents_with_role(GrantedRole::Writer)
+}
+
+pub fn find_message_role_evidence() -> ExternResult<Option<ActionHash>> {
+    let read_only = conversation_properties()?
+        .is_some_and(|props| props.mode == ConversationMode::ModeratedReadOnly);
+    if !read_only {
+        return Ok(None);
     }
-    Ok(moderators)
+    let me = agent_info()?.agent_initial_pubkey;
+    match find_role_grant(&me, GrantedRole::Moderator)? {
+        Some(hash) => Ok(Some(hash)),
+        None => find_role_grant(&me, GrantedRole::Writer),
+    }
 }
 
 #[hdk_extern]
@@ -79,7 +101,7 @@ pub fn get_role(input: ZomeFnInput<AgentPubKey>) -> ExternResult<ConversationRol
     if progenitor()?.is_some_and(|owner| owner == input.input) {
         return Ok(ConversationRole::Owner);
     }
-    Ok(if find_role_grant(&input.input)?.is_some() {
+    Ok(if find_role_grant(&input.input, GrantedRole::Moderator)?.is_some() {
         ConversationRole::Moderator
     } else {
         ConversationRole::Member
@@ -88,10 +110,45 @@ pub fn get_role(input: ZomeFnInput<AgentPubKey>) -> ExternResult<ConversationRol
 
 #[hdk_extern]
 pub fn grant_moderator_role(agent: AgentPubKey) -> ExternResult<()> {
-    if find_role_grant(&agent)?.is_some() {
+    create_role_grant(agent, GrantedRole::Moderator, None)
+}
+
+#[hdk_extern]
+pub fn revoke_moderator_role(agent: AgentPubKey) -> ExternResult<()> {
+    for role_grant_hash in role_grants_for(&agent, GrantedRole::Moderator)? {
+        delete_entry(role_grant_hash)?;
+    }
+    Ok(())
+}
+
+#[hdk_extern]
+pub fn grant_writer_role(agent: AgentPubKey) -> ExternResult<()> {
+    let me = agent_info()?.agent_initial_pubkey;
+    let granter_evidence = find_role_grant(&me, GrantedRole::Moderator)?;
+    create_role_grant(agent, GrantedRole::Writer, granter_evidence)
+}
+
+#[hdk_extern]
+pub fn revoke_writer_role(agent: AgentPubKey) -> ExternResult<()> {
+    for role_grant_hash in role_grants_for(&agent, GrantedRole::Writer)? {
+        delete_as_authority(role_grant_hash)?;
+    }
+    Ok(())
+}
+
+fn create_role_grant(
+    agent: AgentPubKey,
+    role: GrantedRole,
+    granter_evidence: Option<ActionHash>,
+) -> ExternResult<()> {
+    if find_role_grant(&agent, role.clone())?.is_some() {
         return Ok(());
     }
-    let role_grant_hash = create_entry(&EntryTypes::RoleGrant(RoleGrant { for_agent: agent }))?;
+    let role_grant_hash = create_entry(&EntryTypes::RoleGrant(RoleGrant {
+        for_agent: agent,
+        role,
+        granter_evidence,
+    }))?;
     create_link(
         Path::from(ROLES_ANCHOR).path_entry_hash()?,
         role_grant_hash,
@@ -101,18 +158,10 @@ pub fn grant_moderator_role(agent: AgentPubKey) -> ExternResult<()> {
     Ok(())
 }
 
-#[hdk_extern]
-pub fn revoke_moderator_role(agent: AgentPubKey) -> ExternResult<()> {
-    for role_grant_hash in role_grants_for(&agent)? {
-        delete_entry(role_grant_hash)?;
-    }
-    Ok(())
-}
-
 pub fn delete_as_authority(target: ActionHash) -> ExternResult<ActionHash> {
     let me = agent_info()?.agent_initial_pubkey;
     if progenitor()?.is_some_and(|owner| owner != me) {
-        if let Some(role_evidence) = find_role_grant(&me)? {
+        if let Some(role_evidence) = find_role_grant(&me, GrantedRole::Moderator)? {
             create_entry(&EntryTypes::RoleEvidenceEntry(RoleEvidenceEntry {
                 role_evidence,
                 target: target.clone(),

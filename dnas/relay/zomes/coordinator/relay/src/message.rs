@@ -12,7 +12,8 @@ pub struct SendMessageInput {
 }
 
 #[hdk_extern]
-pub fn create_message(input: SendMessageInput) -> ExternResult<Record> {
+pub fn create_message(mut input: SendMessageInput) -> ExternResult<Record> {
+    input.message.role_evidence = crate::role::find_message_role_evidence()?;
     let message_hash = create_entry(&EntryTypes::Message(input.message.clone()))?;
     let record = get(message_hash.clone(), GetOptions::local())?.ok_or(wasm_error!(
         WasmErrorInner::Guest("Could not find the newly created Message".to_string())
