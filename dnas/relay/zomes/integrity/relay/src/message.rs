@@ -36,12 +36,11 @@ pub fn validate_create_message(
     action: TypedAction<EntryCreationData>,
     message: Message,
 ) -> ExternResult<ValidateCallbackResult> {
-    let read_only = crate::conversation_properties()?
-        .is_some_and(|props| props.mode == crate::ConversationMode::ModeratedReadOnly);
-    if !read_only {
+    let Some(props) = crate::conversation_properties()? else {
         return Ok(ValidateCallbackResult::Valid);
-    }
-    crate::require_owner_moderator_or_writer(action.author(), message.role_evidence)
+    };
+    let read_only = props.mode == crate::ConversationMode::ModeratedReadOnly;
+    crate::require_membership(action.author(), message.role_evidence, read_only)
 }
 pub fn validate_update_message(
     action: TypedAction<UpdateData>,
