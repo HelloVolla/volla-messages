@@ -8,6 +8,7 @@ import {
 import { RelayClient } from "./RelayClient";
 import { type AgentPubKeyB64, encodeHashToBase64 } from "@holochain/client";
 import { ConferenceRole, CallTransport } from "$lib/types";
+import { PRESENCE_TIMEOUT_MS } from "$config";
 
 import {
   type ConferenceContext,
@@ -83,6 +84,9 @@ export interface SimplePeerConferenceStore {
   getActiveConferenceRoom: (cellIdB64: string) => Promise<string | null>;
   getMyActiveCall: () => { roomId: string; cellIdB64?: string } | null;
   reconcilePresence: (roomId: string) => Promise<void>;
+  isInCall: (roomId: string) => boolean;
+  isCallAttended: (roomId: string, cellIdB64: string) => Promise<boolean>;
+  notePresenceReply: (roomId: string) => void;
   recordPeerActivity: (agentB64: string) => void;
   cleanupAll: () => void;
   getIncomingInvitations: () => SimplePeerConferenceState[];
@@ -208,6 +212,40 @@ export function createSimplePeerConferenceStore(client: RelayClient): SimplePeer
     }
   }
 
+  const presenceWaiters = new Map<string, () => void>();
+
+  function isInCall(roomId: string): boolean {
+    const conf = get(conferences).data[roomId];
+    return !!conf && !conf.ended && (conf.isInitiator || conf.invitationStatus === "accepted");
+  }
+
+  async function isCallAttended(roomId: string, cellIdB64: string): Promise<boolean> {
+    const cellId = client.decodeCellId(cellIdB64);
+    const myPubKey = encodeHashToBase64(client.client.myPubKey);
+    const others = (await client.getConferenceParticipants(roomId, cellId))
+      .filter((r) => r.is_active && encodeHashToBase64(r.agent) !== myPubKey)
+      .map((r) => r.agent);
+    if (others.length === 0) return false;
+
+    const replied = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        presenceWaiters.delete(roomId);
+        resolve(false);
+      }, PRESENCE_TIMEOUT_MS);
+      presenceWaiters.set(roomId, () => {
+        clearTimeout(timer);
+        presenceWaiters.delete(roomId);
+        resolve(true);
+      });
+    });
+    await client.queryCallPresence(roomId, others, cellId);
+    return replied;
+  }
+
+  function notePresenceReply(roomId: string): void {
+    presenceWaiters.get(roomId)?.();
+  }
+
   function getMyActiveCall(): { roomId: string; cellIdB64?: string } | null {
     const snapshot = get(conferences);
     for (const [roomId, conf] of Object.entries(snapshot.data)) {
@@ -244,6 +282,9 @@ export function createSimplePeerConferenceStore(client: RelayClient): SimplePeer
     getActiveConferenceRoom,
     getMyActiveCall,
     reconcilePresence,
+    isInCall,
+    isCallAttended,
+    notePresenceReply,
     recordPeerActivity,
     cleanupAll,
     joinConference: lifecycle.joinConference,

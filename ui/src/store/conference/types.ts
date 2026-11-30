@@ -88,7 +88,7 @@ export interface SimplePeerConferenceState {
   ended: boolean;
   endedByMe?: boolean;
   error?: string;
-  invitationStatus?: "pending" | "accepted" | "rejected" | "active" | "left";
+  invitationStatus?: "pending" | "accepted" | "rejected" | "active" | "left" | "missed";
   showPreJoinScreen?: boolean;
   isMinimized?: boolean;
   videoEnabled?: boolean;

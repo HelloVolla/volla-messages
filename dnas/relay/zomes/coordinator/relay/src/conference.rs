@@ -625,21 +625,7 @@ pub fn end_conference_for_all(input: EndConferenceInput) -> ExternResult<()> {
 
     info!("[Rust] Permission check passed, caller role: {:?}", caller_role);
 
-    // Mark conference as inactive
-    let mut conference = conference;
-    conference.is_active = false;
-    update_entry(conference_hash.clone(), &EntryTypes::Conference(conference))?;
-
-    remove_active_call_link(&conference_hash)?;
-
-    // Mark all participants as inactive
-    let participants = get_all_participants(&conference_hash)?;
-    for participant in participants {
-        if let Some((p_hash, mut p)) = get_participant(&conference_hash, &participant.agent)? {
-            p.is_active = false;
-            let _ = update_entry(p_hash, &EntryTypes::ConferenceParticipant(p));
-        }
-    }
+    deactivate_conference(&input.room_id, conference_hash, conference)?;
 
     send_conference_signal(
         ConferenceRecord {
@@ -655,23 +641,6 @@ pub fn end_conference_for_all(input: EndConferenceInput) -> ExternResult<()> {
         input.participants,
         "End",
     )?;
-
-    let room_path = room_path(&input.room_id);
-    let links = get_links(
-        LinkQuery {
-            base: room_path.path_entry_hash()?.into(),
-            link_type: LinkTypes::RoomParticipants.try_into_filter()?,
-            tag_prefix: None,
-            after: None,
-            before: None,
-            author: None,
-        },
-        GetStrategy::Network,
-    )?;
-
-    for link in links {
-        let _ = delete_link(link.create_link_hash, GetOptions::local());
-    }
 
     info!("[Rust] ========== end_conference_for_all() complete ==========");
     Ok(())
@@ -968,4 +937,86 @@ fn get_room_participants(room_id: &str) -> ExternResult<Vec<AgentPubKey>> {
         .into_iter()
         .filter_map(|link| link.target.into_agent_pub_key())
         .collect())
+}
+
+fn deactivate_conference(
+    room_id: &str,
+    conference_hash: ActionHash,
+    mut conference: Conference,
+) -> ExternResult<()> {
+    conference.is_active = false;
+    update_entry(conference_hash.clone(), &EntryTypes::Conference(conference))?;
+
+    remove_active_call_link(&conference_hash)?;
+
+    for participant in get_all_participants(&conference_hash)? {
+        if let Some((p_hash, mut p)) = get_participant(&conference_hash, &participant.agent)? {
+            p.is_active = false;
+            let _ = update_entry(p_hash, &EntryTypes::ConferenceParticipant(p));
+        }
+    }
+
+    let links = get_links(
+        LinkQuery {
+            base: room_path(room_id).path_entry_hash()?.into(),
+            link_type: LinkTypes::RoomParticipants.try_into_filter()?,
+            tag_prefix: None,
+            after: None,
+            before: None,
+            author: None,
+        },
+        GetStrategy::Network,
+    )?;
+    for link in links {
+        let _ = delete_link(link.create_link_hash, GetOptions::local());
+    }
+
+    Ok(())
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct CallPresenceQueryInput {
+    pub room_id: String,
+    pub agents: Vec<AgentPubKey>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct CallPresenceReplyInput {
+    pub room_id: String,
+    pub to: AgentPubKey,
+}
+
+#[hdk_extern]
+pub fn query_call_presence(input: CallPresenceQueryInput) -> ExternResult<()> {
+    let from_agent = agent_info()?.agent_initial_pubkey;
+    send_remote_signal(
+        crate::RemoteSignalPayload::CallPresenceQuery {
+            room_id: input.room_id,
+            from_agent,
+        },
+        input.agents,
+    )
+}
+
+#[hdk_extern]
+pub fn reply_call_presence(input: CallPresenceReplyInput) -> ExternResult<()> {
+    let from_agent = agent_info()?.agent_initial_pubkey;
+    send_remote_signal(
+        crate::RemoteSignalPayload::CallPresenceReply {
+            room_id: input.room_id,
+            from_agent,
+        },
+        vec![input.to],
+    )
+}
+
+#[hdk_extern]
+pub fn end_abandoned_conference(room_id: String) -> ExternResult<bool> {
+    match get_conference(&room_id)? {
+        Some((conference_hash, conference)) if conference.is_active => {
+            deactivate_conference(&room_id, conference_hash, conference)?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
 }

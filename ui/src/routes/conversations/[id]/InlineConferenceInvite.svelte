@@ -18,6 +18,7 @@
     "provisionedRelayCellId",
   ).getCellIdB64();
 
+  export let activeRoomId: string | null = null;
   export let onAccept: (roomId: string) => void;
   export let onReject: (roomId: string) => void;
 
@@ -25,8 +26,10 @@
   let dismissingRoomId: string | null = null;
 
   $: pendingInvitations = Object.entries($conferenceStore?.data || {})
-    .filter(([_, conf]) => {
+    .filter(([roomId, conf]) => {
       if (!conf || conf.ended) return false;
+
+      if (conf.invitationStatus === "missed") return roomId === activeRoomId;
 
       // For "left" state, only show if there are OTHER participants still in the call
       if (conf.invitationStatus === "left") {
