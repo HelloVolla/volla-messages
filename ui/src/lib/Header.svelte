@@ -9,6 +9,11 @@
   export let back: boolean = false;
   export let backUrl: string | undefined = undefined;
   export let title: string | undefined = undefined;
+  /**
+   * Asked first when Android's back gesture arrives; returns true when the
+   * page handled it itself (e.g. by closing an open menu), so the page stays.
+   */
+  export let interceptBack: (() => boolean) | undefined = undefined;
 
   function gotoBack() {
     if (backUrl !== undefined) {
@@ -30,7 +35,10 @@
     if (backUrl === undefined && !back) return;
     try {
       if (platform() !== "android") return;
-      const listener = await onBackButtonPress(() => gotoBack());
+      const listener = await onBackButtonPress(() => {
+        if (interceptBack?.()) return;
+        gotoBack();
+      });
       if (destroyed) {
         await listener.unregister();
       } else {
