@@ -73,7 +73,14 @@
   }
 </script>
 
-<Header back>
+<Header
+  back
+  interceptBack={() => {
+    if (!menuOpen) return false;
+    menuOpen = false;
+    return true;
+  }}
+>
   <div slot="right" class="relative flex items-center justify-center">
     {#if logsExportable}
       <ButtonIconBare
