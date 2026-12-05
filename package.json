@@ -1,6 +1,6 @@
 {
   "name": "volla_messages",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "workspaces": [
     "ui",
