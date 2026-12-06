@@ -16,12 +16,12 @@ exclude = [ "src-tauri"]
 resolver = "2"
 
 [workspace.dependencies]
-hdi = "0.8.0"
-hdk = "0.7.0"
+hdi = "0.8.1"
+hdk = "0.7.1"
 hc_zome_profiles_integrity = { git = "https://github.com/holochain-open-dev/profiles", branch = "main-0.7" }
 hc_zome_profiles_coordinator = { git = "https://github.com/holochain-open-dev/profiles", branch = "main-0.7" }
-hc_zome_file_storage_integrity = { git = "https://github.com/holochain-open-dev/file-storage", rev = "ae535bd6cd209069f95b3573bcb8eaafdc19b915" }
-hc_zome_file_storage_coordinator = { git = "https://github.com/holochain-open-dev/file-storage", rev = "ae535bd6cd209069f95b3573bcb8eaafdc19b915" }
+hc_zome_file_storage_integrity = { git = "https://github.com/holochain-open-dev/file-storage", branch = "main-0.7" }
+hc_zome_file_storage_coordinator = { git = "https://github.com/holochain-open-dev/file-storage", branch = "main-0.7" }
 
 
 serde = "1.0"

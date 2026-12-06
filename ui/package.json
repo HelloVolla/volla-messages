@@ -19,7 +19,7 @@
     "@holochain-open-dev/elements": "^0.700.0",
     "@holochain-open-dev/file-storage": "^0.700.0",
     "@holochain-open-dev/utils": "^0.700.0",
-    "@holochain/client": "0.21.0",
+    "@holochain/client": "0.21.1",
     "@msgpack/msgpack": "^3.1.2",
     "@svelte-put/clickoutside": "^3.0.2",
     "@tanstack/svelte-virtual": "^3.13.0",

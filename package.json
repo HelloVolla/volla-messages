@@ -32,7 +32,7 @@
     "setup:happ-release": "curl -L https://github.com/HelloVolla/volla-messages/releases/download/happ-v0.12.2/relay.happ -o workdir/relay.happ"
   },
   "devDependencies": {
-    "@holochain/hc-spin": "^0.600.3-rc.0",
+    "@holochain/hc-spin": "^0.700.1",
     "@tauri-apps/cli": "^2.5.0",
     "@tsconfig/svelte": "^5.0.4",
     "@types/dompurify": "^3.0.5",
