@@ -19,14 +19,14 @@ tauri-build = { version = "2.2.0", default-features = false , features = [] }
 
 [dependencies]
 tauri = { version = "2.5.1", features = ["devtools"] }
-tauri-plugin-holochain = { git = "https://github.com/holochain/android-service-runtime", rev = "791b15eb8b904439114bddcd35f17a73fa380bbe", optional = true }
+tauri-plugin-holochain = { git = "https://github.com/holochain/runtime-tauri", branch = "main", optional = true }
 # NOTE: still 0.6.1-based; the holochain_service build is broken until
 # volla-cloud-services is updated to holochain 0.7 (tracked separately).
 tauri-plugin-holochain-service-client = { git = "https://github.com/HelloVolla/volla-cloud-services", tag = "android-service-runtime-v0.3.2" , optional = true }
 
 holochain_types = "0.7.2"
 holochain_conductor_api = "0.7.2"
-lair_keystore_api = { version = "0.7.1", optional = true }
+lair_keystore_api = { version = "0.9.0", optional = true }
 holochain_client = "0.9.2"
 mr_bundle = "0.7.0"
 sha2 = "0.10"
@@ -53,7 +53,7 @@ base64ct = "=1.7.3"
 
 [dev-dependencies]
 # A real lair, to pin the keystore behaviour the identity carry-over relies on.
-holochain_keystore = "0.7.0"
+holochain_keystore = "0.7.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # The lair 1.x ran, to write a keystore exactly as 1.x left it.
 lair_keystore_06 = { package = "lair_keystore", version = "=0.6.3" }
