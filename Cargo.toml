@@ -18,10 +18,10 @@ resolver = "2"
 [workspace.dependencies]
 hdi = "0.8.1"
 hdk = "0.7.1"
-hc_zome_profiles_integrity = { git = "https://github.com/holochain-open-dev/profiles", branch = "main-0.7" }
-hc_zome_profiles_coordinator = { git = "https://github.com/holochain-open-dev/profiles", branch = "main-0.7" }
-hc_zome_file_storage_integrity = { git = "https://github.com/holochain-open-dev/file-storage", branch = "main-0.7" }
-hc_zome_file_storage_coordinator = { git = "https://github.com/holochain-open-dev/file-storage", branch = "main-0.7" }
+hc_zome_profiles_integrity = { git = "https://github.com/holochain-open-dev/profiles", tag = "v0.702.0" }
+hc_zome_profiles_coordinator = { git = "https://github.com/holochain-open-dev/profiles", tag = "v0.702.0" }
+hc_zome_file_storage_integrity = { git = "https://github.com/holochain-open-dev/file-storage", tag = "v0.701.0" }
+hc_zome_file_storage_coordinator = { git = "https://github.com/holochain-open-dev/file-storage", tag = "v0.701.0" }
 
 
 serde = "1.0"
