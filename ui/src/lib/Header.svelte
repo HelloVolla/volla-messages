@@ -1,10 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { onBackButtonPress } from "@tauri-apps/api/app";
-  import type { PluginListener } from "@tauri-apps/api/core";
-  import { platform } from "@tauri-apps/plugin-os";
   import ButtonIconBare from "$lib/ButtonIconBare.svelte";
+  import { takeOverBack } from "$lib/androidBack";
 
   export let back: boolean = false;
   export let backUrl: string | undefined = undefined;
@@ -23,36 +21,20 @@
     }
   }
 
-  // Android's back gesture. Tauri's own handling asks the hidden splashscreen
-  // web view whether it can go back; it has no history, so the gesture closed
-  // the app from every page. A page with a back arrow takes the gesture over
-  // and does what the arrow does. Pages without one register nothing, so
-  // there the gesture still leaves the app.
-  let backListener: PluginListener | undefined;
-  let destroyed = false;
+  // Android's back gesture does what the back arrow does. A page without a
+  // back arrow leaves it alone, so there it sends the app to the background
+  // (see $lib/androidBack).
+  let releaseBack: (() => void) | undefined;
 
-  onMount(async () => {
+  onMount(() => {
     if (backUrl === undefined && !back) return;
-    try {
-      if (platform() !== "android") return;
-      const listener = await onBackButtonPress(() => {
-        if (interceptBack?.()) return;
-        gotoBack();
-      });
-      if (destroyed) {
-        await listener.unregister();
-      } else {
-        backListener = listener;
-      }
-    } catch (e) {
-      console.warn("[back] could not take over the back gesture", e);
-    }
+    releaseBack = takeOverBack(() => {
+      if (interceptBack?.()) return;
+      gotoBack();
+    });
   });
 
-  onDestroy(() => {
-    destroyed = true;
-    backListener?.unregister().catch(() => {});
-  });
+  onDestroy(() => releaseBack?.());
 </script>
 
 <div class="flex w-full items-center">

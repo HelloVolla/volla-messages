@@ -53,6 +53,7 @@
   import { exportMigrationData } from "$lib/migrationExport";
   import { exportHistory } from "$lib/historyExport";
   import UpdateBar from "$lib/UpdateBar.svelte";
+  import { reportBackState } from "$lib/androidBack";
   import {
     checkForUpdate,
     dismiss,
@@ -377,6 +378,9 @@
   }
 
   onMount(async () => {
+    // Before anything else: until a page takes over the back gesture, the
+    // screen is top level (the profile setup, the conversation list).
+    reportBackState();
     await setupApp();
     document.addEventListener("visibilitychange", handleVisibilityChange);
   });

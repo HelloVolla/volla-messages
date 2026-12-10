@@ -12,6 +12,7 @@
   import { scanStore } from "$store/ScanStore";
   import { getPlatform } from "$lib/utils";
   import { onDestroy } from "svelte";
+  import { takeOverBack } from "$lib/androidBack";
   import SvgIcon from "$lib/SvgIcon.svelte";
   import toast from "svelte-french-toast";
 
@@ -98,8 +99,13 @@
     resetBackgroundColor = setBackgroundColor("transparent");
   }
 
+  // Back cancels the scan, as the Cancel button does, instead of counting
+  // this page as top level.
+  const releaseBack = takeOverBack(() => scanCancel());
+
   onDestroy(() => {
     resetBackgroundColor?.();
+    releaseBack();
   });
 </script>
 
