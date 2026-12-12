@@ -4,6 +4,10 @@ All notable changes to Volla Messages will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- Fix: Android: in the Lite app, the back gesture on the conversation list now leaves the app, as it does in the Standalone app. It used to go back into the conversation opened last, so the app could not be left with the back gesture. In both apps, back while scanning a QR code now cancels the scan.
+
 ## [1.0.6] - 2026-12-05
 
 - Fix: With many conversations, the window on Linux could turn white and stop reacting until the app was restarted. The app now allows itself enough open files for all of its databases.
