@@ -65,6 +65,12 @@ pub fn init(_: ()) -> ExternResult<InitCallbackResult> {
         GrantConstraint::Unrestricted,
         GrantedFunctions::Listed(fns),
     ))?;
+    // Holochain drops direct signals a cell has not granted. Granted here, as
+    // init runs once per cell, so every conversation can receive them.
+    create_cap_grant(CapGrant::new_direct_signal_grant(
+        "direct signals".into(),
+        GrantConstraint::Unrestricted,
+    ))?;
 
     Ok(InitCallbackResult::Pass)
 }
