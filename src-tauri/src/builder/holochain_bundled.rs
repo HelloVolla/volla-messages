@@ -169,7 +169,7 @@ async fn setup<R: Runtime>(handle: AppHandle<R>) -> anyhow::Result<()> {
         // again instead.
         let agent_key =
             crate::migration_identity::agent_to_install_under(&runtime, &holochain_dir()).await?;
-        runtime.setup_app(install_payload(agent_key), true).await?;
+        runtime.install_app_if_missing(install_payload(agent_key), true).await?;
         happ_update::record_installed_bundle_hash(&holochain_dir(), APP_ID, HAPP_BUNDLE_BYTES)?;
     } else {
         happ_update::update_app_if_necessary(&runtime, &holochain_dir(), APP_ID, HAPP_BUNDLE_BYTES)
@@ -181,10 +181,10 @@ async fn setup<R: Runtime>(handle: AppHandle<R>) -> anyhow::Result<()> {
 
 /// Enable the app if an earlier launch left it disabled.
 ///
-/// `setup_app` installs and then enables in two steps, and only enables an app
-/// it has just installed; a coordinator update disables and re-enables it. A
-/// launch cut short between either pair leaves the app disabled, and nothing
-/// else would ever enable it again. This app has no way for the user to
+/// `install_app_if_missing` installs and then enables in two steps, and only
+/// enables an app it has just installed; a coordinator update disables and
+/// re-enables it. A launch cut short between either pair leaves the app
+/// disabled, and nothing else would ever enable it again. This app has no way for the user to
 /// disable it, so a disabled app is always one of those.
 async fn ensure_app_enabled(runtime: &tauri_plugin_holochain::Runtime) -> anyhow::Result<()> {
     let app = runtime

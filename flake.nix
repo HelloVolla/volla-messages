@@ -78,7 +78,7 @@
           ]) ++ [
             rust
           ] ++ (with pkgs; [
-            nodejs_22
+            nodejs_24
             cmake # aws-lc-sys (iroh/rustls crypto) builds its C sources with CMake
             pkg-config
             binaryen # wasm-opt, for building hApp/zome wasm

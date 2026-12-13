@@ -60,12 +60,17 @@ fn recv_remote_signal(payload: RemoteSignalPayload) -> ExternResult<()> {
 pub fn init(_: ()) -> ExternResult<InitCallbackResult> {
     let mut fns = HashSet::new();
     fns.insert((zome_info()?.name, "recv_remote_signal".into()));
-    let functions = GrantedFunctions::Listed(fns);
-    create_cap_grant(CapGrantEntry {
-        tag: "".into(),
-        access: CapAccess::Unrestricted,
-        functions,
-    })?;
+    create_cap_grant(CapGrant::new_zome_call_grant(
+        "".into(),
+        GrantConstraint::Unrestricted,
+        GrantedFunctions::Listed(fns),
+    ))?;
+    // Holochain drops direct signals a cell has not granted. Granted here, as
+    // init runs once per cell, so every conversation can receive them.
+    create_cap_grant(CapGrant::new_direct_signal_grant(
+        "direct signals".into(),
+        GrantConstraint::Unrestricted,
+    ))?;
 
     Ok(InitCallbackResult::Pass)
 }

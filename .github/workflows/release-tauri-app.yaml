@@ -78,9 +78,9 @@ jobs:
           apt-get install -y sudo build-essential curl openjdk-11-jdk unzip git cmake clang libclang-dev
 
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -240,9 +240,9 @@ jobs:
           apt-get install -y sudo build-essential curl openjdk-11-jdk unzip git cmake clang libclang-dev
 
       - name: setup node
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: install Rust stable
         uses: actions-rs/toolchain@v1
@@ -356,9 +356,9 @@ jobs:
       - uses: actions/checkout@v3
 
       - name: setup node
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: install Rust stable
         uses: lionel-faber/toolchain@038230242ab440f3b34fc2fbd7ae4111add9e690
@@ -455,9 +455,9 @@ jobs:
       - uses: actions/checkout@v3
 
       - name: setup node
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
