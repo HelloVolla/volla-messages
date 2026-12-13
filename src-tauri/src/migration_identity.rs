@@ -398,7 +398,8 @@ fn rewrite_lair_config(
             .ok_or_else(|| anyhow::anyhow!("{} has no file name", file.display()))?;
         Ok(final_dir.join(name))
     };
-    config.pid_file = moved(&config.pid_file)?;
+    // Lair 0.8 dropped `pidFile` (it locks the store file instead), so a 1.x
+    // config's `pidFile` is ignored on reading and not written back.
     config.store_file = moved(&config.store_file)?;
 
     if let Some(socket) = unix_socket(&config)? {
@@ -447,8 +448,8 @@ mod tests {
         keystore
     }
 
-    /// The config lair writes for a keystore in `dir`. Lair 0.6 and 0.7 share
-    /// the format.
+    /// The config lair writes for a keystore in `dir`. Lair 0.6 to 0.9 share
+    /// the format, except that 0.8 dropped `pidFile`.
     fn lair_config(dir: &Path) -> LairServerConfigInner {
         use lair_keystore_api::dependencies::hc_seed_bundle::PwHashLimits;
 
@@ -536,7 +537,7 @@ mod tests {
         let before = read_config(source);
         let after = read_config(destination);
 
-        assert_eq!(after.pid_file, destination.join("pid_file"));
+        assert!(!fs::read_to_string(destination.join(LAIR_CONFIG)).unwrap().contains("pidFile"));
         assert_eq!(after.store_file, destination.join("store_file"));
         assert_eq!(get_connection_path(&after.connection_url), destination.join("socket"));
         assert_eq!(after.connection_url.query(), before.connection_url.query());
@@ -885,9 +886,11 @@ mod tests {
             sign(agent_key).await
         )
         .unwrap());
-        // The new lair runs from the new directory, not the 1.x one.
-        assert!(destination.join("socket").exists());
+        // The new lair runs from the new directory, not the 1.x one. Since
+        // Holochain 0.7.2 the in-process lair opens no socket at all.
+        assert!(destination.join("store_file").exists());
         assert!(!source.join("socket").exists());
+        assert!(!destination.join("socket").exists());
     }
 
     #[test]

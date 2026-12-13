@@ -64,18 +64,25 @@ pub fn setup_builder<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             // Ask for the runtime itself: with the 0.7 plugin `holochain()`
             // succeeds as soon as the plugin is registered, before the
             // conductor has started, and `runtime()` then panics — killing the
-            // startup task and leaving the splashscreen up. When it is not
-            // ready yet, the EVENT_READY listener above covers it.
-            let runtime_ready = handle
+            // startup task and leaving the splashscreen up. A boot that already
+            // failed is lost the same way as EVENT_READY, so it is reported
+            // here too. When it is still booting, the listeners above cover it.
+            let boot = handle
                 .holochain()
-                .map(|holochain| holochain.try_runtime().is_ok())
-                .unwrap_or(false);
-            if runtime_ready {
-                log::info!(
-                    "holochain runtime was already running when the setup hook ran; \
-                     starting the main window without waiting for the event"
-                );
-                open_main_window_once(handle.clone());
+                .and_then(|holochain| holochain.try_runtime());
+            match boot {
+                Ok(_) => {
+                    log::info!(
+                        "holochain runtime was already running when the setup hook ran; \
+                         starting the main window without waiting for the event"
+                    );
+                    open_main_window_once(handle.clone());
+                }
+                Err(tauri_plugin_holochain::Error::SetupFailed(cause)) => {
+                    let error = anyhow::anyhow!("holochain setup failed: {cause}");
+                    report_setup_failure(handle.clone(), &error);
+                }
+                Err(_) => {}
             }
 
             Ok(())
@@ -169,7 +176,7 @@ async fn setup<R: Runtime>(handle: AppHandle<R>) -> anyhow::Result<()> {
         // again instead.
         let agent_key =
             crate::migration_identity::agent_to_install_under(&runtime, &holochain_dir()).await?;
-        runtime.setup_app(install_payload(agent_key), true).await?;
+        runtime.install_app_if_missing(install_payload(agent_key), true).await?;
         happ_update::record_installed_bundle_hash(&holochain_dir(), APP_ID, HAPP_BUNDLE_BYTES)?;
     } else {
         happ_update::update_app_if_necessary(&runtime, &holochain_dir(), APP_ID, HAPP_BUNDLE_BYTES)
@@ -181,10 +188,10 @@ async fn setup<R: Runtime>(handle: AppHandle<R>) -> anyhow::Result<()> {
 
 /// Enable the app if an earlier launch left it disabled.
 ///
-/// `setup_app` installs and then enables in two steps, and only enables an app
-/// it has just installed; a coordinator update disables and re-enables it. A
-/// launch cut short between either pair leaves the app disabled, and nothing
-/// else would ever enable it again. This app has no way for the user to
+/// `install_app_if_missing` installs and then enables in two steps, and only
+/// enables an app it has just installed; a coordinator update disables and
+/// re-enables it. A launch cut short between either pair leaves the app
+/// disabled, and nothing else would ever enable it again. This app has no way for the user to
 /// disable it, so a disabled app is always one of those.
 async fn ensure_app_enabled(runtime: &tauri_plugin_holochain::Runtime) -> anyhow::Result<()> {
     let app = runtime
@@ -205,10 +212,17 @@ async fn ensure_app_enabled(runtime: &tauri_plugin_holochain::Runtime) -> anyhow
     Ok(())
 }
 
+/// Guards against showing the failure dialog twice when both
+/// EVENT_SETUP_FAILED and the already-failed check fire.
+static SETUP_FAILURE_REPORTED: AtomicBool = AtomicBool::new(false);
+
 /// Tell the user startup failed, then quit. Without this a failed setup
 /// leaves the splashscreen up forever with no explanation.
 fn report_setup_failure<R: Runtime>(handle: AppHandle<R>, error: &anyhow::Error) {
     log::error!("setup failed: {error:?}");
+    if SETUP_FAILURE_REPORTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
 
     let message = format!(
         "Volla Messages could not finish starting. Your account and messages are kept \

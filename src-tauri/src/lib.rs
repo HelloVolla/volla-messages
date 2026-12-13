@@ -32,7 +32,7 @@ pub fn run() {
                 .level_for("tauri_app_lib", log::LevelFilter::Info)
                 .level_for("holochain", log::LevelFilter::Info)
                 .level_for("holochain_p2p", log::LevelFilter::Debug)
-                .level_for("holochain_runtime", log::LevelFilter::Info)
+                .level_for("holochain_conductor_runtime", log::LevelFilter::Info)
                 .level_for("tauri_plugin_holochain", log::LevelFilter::Debug)
                 .level_for("kitsune2_gossip", log::LevelFilter::Debug)
                 .level_for("kitsune2_dht", log::LevelFilter::Debug)
