@@ -301,8 +301,9 @@
 
   // Message history for the next major release. It changes with every message,
   // so it is exported on a timer and when the app is backgrounded rather than
-  // on store changes. A full run on a real account took a few seconds.
-  const HISTORY_EXPORT_FIRST_DELAY_MS = 15_000;
+  // on store changes. A run re-reads the last month (every 6 h everything);
+  // the first one waits until the app has finished starting.
+  const HISTORY_EXPORT_FIRST_DELAY_MS = 2 * 60 * 1000;
   const HISTORY_EXPORT_INTERVAL_MS = 30 * 60 * 1000;
   const HISTORY_EXPORT_MIN_GAP_MS = 5 * 60 * 1000;
   let historyExportInterval: ReturnType<typeof setInterval> | undefined;
@@ -349,7 +350,7 @@
       get(provisionedRelayCellProfileStore).data[myPubKeyB64],
       get(profileStore).data,
     );
-    await exportHistory(relayClient, conversationStore, myPubKeyB64);
+    await exportHistory(relayClient, conversationStore, myPubKeyB64, { full: true });
   }
 
   async function setupApp() {
