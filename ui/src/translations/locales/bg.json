@@ -6,6 +6,7 @@
   "cancel": "Отмяна на",
   "cant_add_yourself": "Не можете да добавите себе си като контакт",
   "connecting_to_holochain": "Свържете се с Holochain...",
+  "connecting_to_service": "Свързване с Volla Cloud Services...",
   "contact_already_exist": "Контактът вече съществува",
   "contact_code": "Код за контакт",
   "copy": "Копие",

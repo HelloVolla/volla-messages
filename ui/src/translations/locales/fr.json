@@ -6,6 +6,7 @@
   "cancel": "Interrompre",
   "cant_add_yourself": "Vous ne pouvez pas vous ajouter vous-même comme contact",
   "connecting_to_holochain": "Connecter avec Holochain...",
+  "connecting_to_service": "Connexion à Volla Cloud Services...",
   "contact_already_exist": "Le contact existe déjà",
   "contact_code": "Code de contact",
   "copy": "Copier",

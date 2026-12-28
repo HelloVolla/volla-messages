@@ -12,6 +12,8 @@ declare global {
   interface Window {
     __HC_LAUNCHER_ENV__: any;
     __APP_VERSION__: string;
+    // Defined by the Volla Cloud Services plugin, so only in the Lite app.
+    injectHolochainClientEnv?: (installedAppId: string, port: number, token: number[]) => void;
   }
 }
 

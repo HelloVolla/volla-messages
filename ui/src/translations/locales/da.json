@@ -8,6 +8,7 @@
   "cancel": "Afbryd",
   "cant_add_yourself": "Man kan ikke tilføje sig selv som kontakt",
   "connecting_to_holochain": "Forbinder til Holochain...",
+  "connecting_to_service": "Forbinder til Volla Cloud Services...",
   "contact_already_exist": "Eksisterende kontakt",
   "contact_code": "Kontaktkode",
   "copy": "KOPIÉR",

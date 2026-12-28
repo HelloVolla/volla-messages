@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 - Fix: Android: in the Lite app, the back gesture on the conversation list now leaves the app, as it does in the Standalone app. It used to go back into the conversation opened last, so the app could not be left with the back gesture. In both apps, back while scanning a QR code now cancels the scan.
+- Fix: The Lite app now gets its connection back by itself when it loses Volla Cloud Services. It used to stay disconnected until it was closed and opened again, also when it was started before Volla Cloud Services was ready. While it cannot reach Volla Cloud Services, it shows "Connecting to Volla Cloud Services..." and keeps trying.
 
 ## [1.0.6] - 2026-12-05
 
