@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 - Fix: Android: in the Lite app, the back gesture on the conversation list now leaves the app, as it does in the Standalone app. It used to go back into the conversation opened last, so the app could not be left with the back gesture. In both apps, back while scanning a QR code now cancels the scan.
+- Fix: Android: exported logs now show the date and time (UTC) on every line, like on desktop, so a problem can be matched with what happened on another device.
 
 ## [1.0.6] - 2026-12-05
 
