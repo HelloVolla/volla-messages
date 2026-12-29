@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Feat: Message timestamps now follow the device's locale hour-cycle preference, displaying 24-hour or 12-hour time as appropriate.
+
 ### 2.0.0 (holochain 0.7) — breaking
 
 - Breaking: Upgraded to holochain 0.7.0 (hdk 0.7 / hdi 0.8). 0.7 nodes cannot gossip with 0.6 nodes and cannot open 0.6 databases, so 2.0.0 is a coordinated network cutover: the conductor starts in a fresh versioned data dir, and conversations/messages from 1.x do **not** carry over. A data migration (e.g. export/import) is planned as separate follow-up work.
