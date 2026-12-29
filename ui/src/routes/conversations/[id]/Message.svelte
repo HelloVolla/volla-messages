@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getContext, setContext } from "svelte";
   import { Alignment, type CellIdB64, type MessageExtended } from "$lib/types";
-  import Time from "svelte-time";
+  import { formatMessageTime } from "$lib/time";
   import MessageActions from "./MessageActions.svelte";
   import Avatar from "$lib/Avatar.svelte";
   import { press } from "svelte-gestures";
@@ -44,7 +44,7 @@
 <button
   class="message-content block w-full border-0 text-left
     {isSelected
-    ? 'bg-tertiary-500 dark:bg-secondary-500 rounded-xl px-2.5 py-1.5'
+    ? 'rounded-xl bg-tertiary-500 px-2.5 py-1.5 dark:bg-secondary-500'
     : 'bg-transparent'}"
   on:click
   use:press={{ timeframe: 300, triggerBeforeFinished: true }}
@@ -70,8 +70,8 @@
       {#if showAuthor}
         <span class="flex items-baseline {fromMe && 'flex-row-reverse opacity-80'}">
           <AgentNickname {cellIdB64} agentPubKeyB64={message.authorAgentPubKeyB64} />
-          <span class="text-xxs mx-2">
-            <Time timestamp={message.timestamp / 1000} format="h:mma" />
+          <span class="mx-2 text-xxs">
+            {formatMessageTime(message.timestamp)}
           </span>
         </span>
       {/if}
