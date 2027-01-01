@@ -8,6 +8,7 @@
   "cancel": "Afbryt",
   "cant_add_yourself": "Du kan inte lägga till dig själv som kontakt",
   "connecting_to_holochain": "Ansluter till Holochain...",
+  "connecting_to_service": "Ansluter till Volla Cloud Services...",
   "contact_already_exist": "Befintlig kontakt",
   "contact_code": "Kontaktens kod",
   "copy": "KOPIERA",

@@ -282,12 +282,19 @@ pub fn read_migration_export(agent: Option<String>) -> Result<Option<String>, St
 /// Write one exported image, named after its file-storage entry hash.
 ///
 /// Takes the bytes as a raw IPC body rather than JSON: a JSON array spends
-/// several bytes per image byte, which matters for photos. The hash and agent
-/// travel as `x-image-hash` and `x-agent` headers.
+/// several bytes per image byte, which matters for photos. Android has no raw
+/// IPC bodies (Tauri sends every call there as JSON), so the UI sends
+/// `{ "base64": ... }` instead. The hash and agent travel as `x-image-hash`
+/// and `x-agent` headers.
 #[tauri::command]
 pub fn write_export_image(request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Expected the image as raw bytes".to_string());
+    let decoded;
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes,
+        tauri::ipc::InvokeBody::Json(body) => {
+            decoded = decode_base64_image(body)?;
+            &decoded
+        }
     };
     let header = |key: &str| {
         request
@@ -302,6 +309,21 @@ pub fn write_export_image(request: tauri::ipc::Request<'_>) -> Result<(), String
     let hash = checked_name(&hash, "image hash")?;
     let path = export_subdir("images", agent.as_deref())?.join(hash);
     write_atomically(&path, bytes)
+}
+
+fn decode_base64_image(body: &serde_json::Value) -> Result<Vec<u8>, String> {
+    use base64ct::{Base64, Encoding};
+
+    let encoded = body
+        .get("base64")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "Expected the image as raw bytes or as base64".to_string())?;
+    let mut buffer = vec![0; encoded.len() / 4 * 3];
+    let length = Base64::decode(encoded, &mut buffer)
+        .map_err(|e| format!("The image is not valid base64: {e}"))?
+        .len();
+    buffer.truncate(length);
+    Ok(buffer)
 }
 
 /// Hashes of the images already exported, so a run only adds new ones.
@@ -332,6 +354,18 @@ pub fn write_image_index(contents: String, agent: Option<String>) -> Result<(), 
 mod tests {
     use super::*;
     use tempdir::TempDir;
+
+    #[test]
+    fn decodes_a_base64_image() {
+        let body = serde_json::json!({ "base64": "AAH+/w==" });
+        assert_eq!(decode_base64_image(&body).unwrap(), vec![0, 1, 254, 255]);
+    }
+
+    #[test]
+    fn rejects_a_body_without_an_image() {
+        assert!(decode_base64_image(&serde_json::json!([0, 1, 2])).is_err());
+        assert!(decode_base64_image(&serde_json::json!({ "base64": "not base64!" })).is_err());
+    }
 
     #[test]
     fn accepts_network_seeds_and_image_hashes_as_file_names() {
