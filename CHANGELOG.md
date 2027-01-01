@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 - Fix: Android: in the Lite app, the back gesture on the conversation list now leaves the app, as it does in the Standalone app. It used to go back into the conversation opened last, so the app could not be left with the back gesture. In both apps, back while scanning a QR code now cancels the scan.
+- Fix: The app does much less work for the saved copy for the next major update, which mattered most in the Lite app, where it could keep the phone busy for minutes after every start. It now waits until the app has finished starting, re-reads only the last month of messages (everything every few hours), and no longer reads the whole saved copy again after every change.
 - Fix: Android: exported logs now show the date and time (UTC) on every line, like on desktop, so a problem can be matched with what happened on another device.
 - Fix: Android: the saved copy for the next major update now includes the images from your conversations. On Android it saved none of them, so after updating, every old image would have shown as not available. It also no longer reads all images again every time the app saves this copy.
 - Fix: The Lite app now gets its connection back by itself when it loses Volla Cloud Services. It used to stay disconnected until it was closed and opened again, also when it was started before Volla Cloud Services was ready. While it cannot reach Volla Cloud Services, it shows "Connecting to Volla Cloud Services..." and keeps trying.

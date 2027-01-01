@@ -184,6 +184,13 @@ const reportedProofReadFailures = new Set<string>();
 let repairedPendingEnable = false;
 
 /**
+ * The export as last read or written this session, so a run does not read the
+ * file again. Runs follow every store change, and on Android the file (several
+ * megabytes with pictures) travels through the IPC as JSON each time.
+ */
+let lastExport: MigrationExport | undefined;
+
+/**
  * Briefly enable an archived conversation to read the membrane proof its cell
  * holds, then disable it again.
  *
@@ -523,16 +530,20 @@ export async function exportMigrationData(
       await repairPendingEnable(relayClient, conversationStore, myPubKeyB64);
     }
 
-    const previousRaw = await invoke<string | null>("read_migration_export", {
-      agent: myPubKeyB64,
-    });
-    const onDisk = previousRaw ? parseExport(previousRaw) : undefined;
+    let onDisk = lastExport;
+    if (onDisk?.agentPubKeyB64 !== myPubKeyB64) {
+      const previousRaw = await invoke<string | null>("read_migration_export", {
+        agent: myPubKeyB64,
+      });
+      onDisk = previousRaw ? parseExport(previousRaw) : undefined;
+    }
 
     // Only this agent's own export is comparable. Membrane proofs name a
     // specific agent, so inheriting them from a different one would produce
     // proofs that can never validate — and a multi-agent dev run shares this
     // app root, so a foreign export really does turn up here.
     const previous = onDisk?.agentPubKeyB64 === myPubKeyB64 ? onDisk : undefined;
+    lastExport = previous;
 
     const next = await collect(
       relayClient,
@@ -560,6 +571,7 @@ export async function exportMigrationData(
       contents: JSON.stringify(next),
       agent: myPubKeyB64,
     });
+    lastExport = next;
 
     const withProof = next.conversations.filter((c) => c.membraneProofB64).length;
     console.log(
