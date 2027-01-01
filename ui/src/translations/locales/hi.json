@@ -10,6 +10,7 @@
   "cancel": "रद्द करें",
   "cant_add_yourself": "आप स्वयं को संपर्क के रूप में नहीं जोड़ सकते",
   "connecting_to_holochain": "Holochain से कनेक्ट हो रहा है...",
+  "connecting_to_service": "Volla Cloud Services से कनेक्ट हो रहा है...",
   "contact_already_exist": "संपर्क पहले से मौजूद है",
   "contact_code": "संपर्क कोड",
   "confirm": "पुष्टि करें",

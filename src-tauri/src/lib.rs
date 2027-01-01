@@ -5,6 +5,7 @@ mod config;
 mod logs_export;
 mod migration_export;
 mod open_files;
+mod service_connection;
 
 #[cfg(all(mobile, target_os = "android"))]
 mod android_barcode_scanner;
@@ -33,7 +34,8 @@ pub fn run() {
             migration_export::write_image_index,
             app_update::install_kind,
             app_update::install_desktop_update,
-            logs_export::read_logs
+            logs_export::read_logs,
+            service_connection::connect_holochain_service
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
