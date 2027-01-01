@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { platform } from "@tauri-apps/plugin-os";
 import { decodeHashFromBase64, type AgentPubKeyB64, type CellId } from "@holochain/client";
 import { FileStorageClient } from "@holochain-open-dev/file-storage";
 import type { ConversationExtended } from "$lib/types";
@@ -100,6 +101,24 @@ function collectImages(conversations: ExportedConversation[]): ImageRef[] {
   return [...refs.values()].sort((a, b) => b.newest - a.newest);
 }
 
+function errorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  return typeof e === "string" ? e : JSON.stringify(e);
+}
+
+/** The file's bytes as base64, encoded by the browser rather than in a JS loop. */
+function toBase64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      resolve(dataUrl.slice(dataUrl.indexOf(",") + 1));
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
 /** Read an image from this device and write it to the export. */
 async function exportImage(
   relayClient: RelayClient,
@@ -107,12 +126,32 @@ async function exportImage(
   hash: string,
   myPubKeyB64: AgentPubKeyB64,
 ): Promise<void> {
-  const files = new FileStorageClient(relayClient.client, "UNUSED ROLE NAME", "file_storage", cellId);
-  const file = await files.downloadFile(decodeHashFromBase64(hash), true);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  await invoke("write_export_image", bytes, {
-    headers: { "x-image-hash": hash, "x-agent": myPubKeyB64 },
-  });
+  let file: File;
+  try {
+    const files = new FileStorageClient(
+      relayClient.client,
+      "UNUSED ROLE NAME",
+      "file_storage",
+      cellId,
+    );
+    file = await files.downloadFile(decodeHashFromBase64(hash), true);
+  } catch (e) {
+    throw new Error(`reading it failed: ${errorMessage(e)}`);
+  }
+
+  try {
+    // Android cannot send raw bytes: Tauri turns every call into JSON there,
+    // where base64 is far smaller than an array of numbers.
+    const body =
+      platform() === "android"
+        ? { base64: await toBase64(file) }
+        : new Uint8Array(await file.arrayBuffer());
+    await invoke("write_export_image", body, {
+      headers: { "x-image-hash": hash, "x-agent": myPubKeyB64 },
+    });
+  } catch (e) {
+    throw new Error(`writing it failed: ${errorMessage(e)}`);
+  }
 }
 
 /** Archived conversations already enabled for images this launch. */
@@ -153,6 +192,8 @@ export async function exportImages(
     }
 
     const missing = new Set<string>();
+    // Only the first, so one cause failing every image does not flood the log.
+    let firstFailure: string | undefined;
     let written = 0;
     for (const [source, images] of pending) {
       const cellId = source.conversation.cellInfo.cell_id;
@@ -162,8 +203,9 @@ export async function exportImages(
             await exportImage(relayClient, cellId, image.hash, myPubKeyB64);
             existing.add(image.hash);
             written++;
-          } catch {
+          } catch (e) {
             missing.add(image.hash);
+            firstFailure ??= `${image.hash}: ${errorMessage(e)}`;
           }
         }
       };
@@ -206,6 +248,9 @@ export async function exportImages(
       lastIndex = serialized;
     }
 
+    if (firstFailure !== undefined) {
+      console.warn(`${TAG} could not export ${firstFailure}`);
+    }
     // Warn level: the release log drops webview info-level output.
     console.warn(
       `${TAG} done: ${refs.length} referenced, ${Object.keys(index.images).length} exported ` +
@@ -213,7 +258,6 @@ export async function exportImages(
         `ceiling, ${missing.size} missing, in ${((performance.now() - started) / 1000).toFixed(1)} s`,
     );
   } catch (e) {
-    const message = e instanceof Error ? e.message : JSON.stringify(e);
-    console.error(`${TAG} failed: ${message}`);
+    console.error(`${TAG} failed: ${errorMessage(e)}`);
   }
 }

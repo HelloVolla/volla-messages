@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AgentPubKeyB64, AppClient, CellId } from "@holochain/client";
   import { AppWebsocket, CellType, encodeHashToBase64 } from "@holochain/client";
+  import { invoke } from "@tauri-apps/api/core";
   import { writable, get, type Writable } from "svelte/store";
   import { onMount, onDestroy, setContext } from "svelte";
   import { t } from "$translations";
@@ -89,6 +90,9 @@
   let isClientConnected = false;
   let isClientConnectionFailed = false;
 
+  // Lite runs Holochain in Volla Cloud Services (VCS) rather than in the app.
+  const isLite = typeof window.injectHolochainClientEnv === "function";
+
   // Are the frontend stores initialized?
   let isStoresSetup = false;
 
@@ -108,12 +112,80 @@
       : undefined;
   $: myProfileExists = myProfile !== undefined;
 
+  // Lite: how long to wait before trying to reach VCS again.
+  const SERVICE_RETRY_DELAYS_MS = [2_000, 5_000, 10_000, 30_000];
+
+  function waitUntilVisible(): Promise<void> {
+    if (document.visibilityState === "visible") return Promise.resolve();
+    return new Promise((resolve) => {
+      const onChange = () => {
+        if (document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", onChange);
+        resolve();
+      };
+      document.addEventListener("visibilitychange", onChange);
+    });
+  }
+
+  /**
+   * Lite: connect with fresh details from VCS, trying until it answers. The
+   * port and token change whenever VCS restarts, so they are never reused
+   * from an earlier start.
+   */
+  async function connectToService(): Promise<AppWebsocket> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const { appId, port, token } = await invoke<{
+          appId: string;
+          port: number;
+          token: number[];
+        }>("connect_holochain_service");
+        window.injectHolochainClientEnv!(appId, port, token);
+        return await AppWebsocket.connect({ defaultTimeout: 30000 });
+      } catch (e) {
+        const delay =
+          SERVICE_RETRY_DELAYS_MS[Math.min(attempt, SERVICE_RETRY_DELAYS_MS.length - 1)];
+        console.warn(
+          `[service] could not connect to Volla Cloud Services (attempt ${attempt + 1}), trying again in ${delay / 1000} s`,
+          e,
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        // No attempts in the background, where nobody waits for them.
+        await waitUntilVisible();
+      }
+    }
+  }
+
+  // Lite: did the connection close while the app was in the background?
+  let isReloadPending = false;
+
+  /** Lite: notice when the connection to VCS closes. */
+  function watchServiceConnection() {
+    (client as AppWebsocket).client.socket.addEventListener("close", onServiceConnectionClosed, {
+      once: true,
+    });
+  }
+
+  function onServiceConnectionClosed(event: CloseEvent) {
+    console.warn(`[service] connection to Volla Cloud Services closed (code ${event.code})`);
+    // Start over: that asks VCS for a new port and token, in case it
+    // restarted, and loads what arrived meanwhile. Signals sent while the
+    // connection was down are lost, and the stores do not poll.
+    if (document.visibilityState === "hidden") {
+      isReloadPending = true;
+      return;
+    }
+    window.location.reload();
+  }
+
   async function initHolochainClient() {
     try {
       console.log("__HC_LAUNCHER_ENV__ is", window.__HC_LAUNCHER_ENV__);
 
       // Connect to holochain
-      client = await AppWebsocket.connect({ defaultTimeout: 30000 });
+      client = isLite
+        ? await connectToService()
+        : await AppWebsocket.connect({ defaultTimeout: 30000 });
 
       // Call 'ping' with very long timeout
       // This should be the first zome call after the client connects,
@@ -145,7 +217,18 @@
 
       isClientConnected = true;
       console.log("Connected");
+      if (isLite) watchServiceConnection();
     } catch (e) {
+      if (
+        isLite &&
+        client &&
+        (client as AppWebsocket).client.socket.readyState !== WebSocket.OPEN
+      ) {
+        // The connection dropped while the relay cell was starting.
+        console.warn("[service] lost the connection to Volla Cloud Services while starting", e);
+        window.location.reload();
+        throw e;
+      }
       isClientConnectionFailed = true;
       console.error("Failed to init holochain", e);
       // toast.error(`${$t("common.holochain_connect_error")}: ${e}`);
@@ -263,6 +346,8 @@
       window.location.reload();
       return;
     }
+
+    if (isReloadPending) window.location.reload();
   }
 
   // Collapse bursts of store updates into a single export. These stores emit
@@ -488,7 +573,7 @@
     </AppLanding>
   {:else}
     <AppLanding>
-      {$t("common.connecting_to_holochain")}
+      {isLite ? $t("common.connecting_to_service") : $t("common.connecting_to_holochain")}
     </AppLanding>
   {/if}
 </div>
