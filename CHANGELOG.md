@@ -4,8 +4,9 @@ All notable changes to Volla Messages will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [1.0.7] - 2027-01-01
 
+- Fix: The Lite app now works with Volla Cloud Services 0.3.5, which it needs to reconnect reliably: please update Volla Cloud Services too. Lite can now start Volla Cloud Services when it isn't running, keeps a single connection to it, and its notice disappears by itself once the connection is back.
 - Fix: Android: in the Lite app, the back gesture on the conversation list now leaves the app, as it does in the Standalone app. It used to go back into the conversation opened last, so the app could not be left with the back gesture. In both apps, back while scanning a QR code now cancels the scan.
 - Fix: The app does much less work for the saved copy for the next major update, which mattered most in the Lite app, where it could keep the phone busy for minutes after every start. It now waits until the app has finished starting, re-reads only the last month of messages (everything every few hours), and no longer reads the whole saved copy again after every change.
 - Fix: Android: exported logs now show the date and time (UTC) on every line, like on desktop, so a problem can be matched with what happened on another device.
