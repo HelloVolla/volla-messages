@@ -46,6 +46,25 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(
             tauri_plugin_log::Builder::default()
+                // The plugin's desktop format, on every platform: on Android
+                // it leaves out the time, since logcat has its own, but our
+                // log files have to be lined up with other devices' logs.
+                // UTC, like the export header.
+                .format(|out, message, record| {
+                    let now = tauri_plugin_log::TimezoneStrategy::UseUtc.get_now();
+                    out.finish(format_args!(
+                        "[{:04}-{:02}-{:02}][{:02}:{:02}:{:02}][{}][{}] {}",
+                        now.year(),
+                        u8::from(now.month()),
+                        now.day(),
+                        now.hour(),
+                        now.minute(),
+                        now.second(),
+                        record.target(),
+                        record.level(),
+                        message
+                    ))
+                })
                 // The defaults (one 40 KB file, deleted on rotation) held only
                 // the last few seconds of these detailed logs. Two 5 MB files
                 // keep about half an hour, and never more than 10 MB in total.
